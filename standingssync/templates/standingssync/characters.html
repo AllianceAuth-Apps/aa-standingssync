@@ -70,13 +70,15 @@
                                         {% endif %}
                                     </td>
                                     <td>
-                                        <a  class="btn btn-danger"
-                                            href="{% url 'standingssync:remove_character' character.pk %}"
-                                            role="button"
-                                            title="{% translate 'Remove character from sync' %}"
-                                            aria-label="{% translate 'Remove character from sync' %}">
-                                            <i class="far fa-trash-alt" aria-hidden="true"></i>
-                                        </a>
+                                        <form method="post" action="{% url 'standingssync:remove_character' character.pk %}">
+                                            {% csrf_token %}
+                                            <button type="submit"
+                                                    class="btn btn-danger"
+                                                    title="{% translate 'Remove character from sync' %}"
+                                                    aria-label="{% translate 'Remove character from sync' %}">
+                                                <i class="far fa-trash-alt" aria-hidden="true"></i>
+                                            </button>
+                                        </form>
                                     </td>
                                 </tr>
                         {% endfor %}

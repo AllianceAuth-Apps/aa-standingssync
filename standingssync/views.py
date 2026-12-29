@@ -6,6 +6,7 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.http import require_POST
 from esi.decorators import token_required
 from esi.models import Token
 
@@ -203,9 +204,12 @@ def add_character(request, token: Token):
 
 @login_required
 @permission_required("standingssync.add_syncedcharacter")
+@require_POST
 def remove_character(request, alt_pk):
     """remove character from receiving alliance contacts"""
-    alt = get_object_or_404(SyncedCharacter, pk=alt_pk)
+    alt = get_object_or_404(
+        SyncedCharacter, pk=alt_pk, character_ownership__user=request.user
+    )
     alt_name = alt.character_ownership.character.character_name
     alt.delete()
     messages.success(request, f"Sync deactivated for {alt_name}")
