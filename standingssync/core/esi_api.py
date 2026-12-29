@@ -152,7 +152,8 @@ def fetch_war_ids(min_war_id: int = 0) -> set[int]:
     Will ignore older wars which are known to be already finished.
 
     Args:
-        min_war_id: when provided will only return war IDs higher then this value.
+        min_war_id: when provided will only return war IDs higher than this value
+            and the configured exceptions.
             this prevents this function to re-fetch the same war IDs again from ESI.
     """
     war_ids = []
@@ -179,11 +180,10 @@ def fetch_war_ids(min_war_id: int = 0) -> set[int]:
         for war_id in war_ids
         if war_id >= STANDINGSSYNC_UNFINISHED_WARS_MINIMUM_ID
     }
-    war_ids = war_ids.union(set(STANDINGSSYNC_UNFINISHED_WARS_EXCEPTION_IDS))
     if min_war_id:
         war_ids = {war_id for war_id in war_ids if war_id > min_war_id}
 
-    return war_ids
+    return war_ids | set(STANDINGSSYNC_UNFINISHED_WARS_EXCEPTION_IDS)
 
 
 def fetch_war(war_id: int) -> dict:
