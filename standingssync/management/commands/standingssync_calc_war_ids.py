@@ -1,7 +1,7 @@
 """Command for calculating the war ID settings."""
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db.models import QuerySet
+from django.db.models import Max, QuerySet
 
 from standingssync.models import EveWar
 
@@ -22,19 +22,19 @@ class Command(BaseCommand):  # noqa: D101
         parser.add_argument(
             "--disable-checks",
             action="store_true",
-            help="When enabled will check if local data is sufficient for calc",
+            help="Skip checking whether all wars are updated",
         )
 
     def handle(self, *args, **options):  # noqa: D102
         wars: QuerySet[EveWar] = EveWar.objects.non_empty()
         total_wars = wars.count()
-        if not options["disable_checks"]:
-            if not total_wars:
-                raise CommandError(
-                    "No non-stale wars found in database. "
-                    "Please update wars from ESI before running this command."
-                )
+        if not total_wars:
+            raise CommandError(
+                "No non-stale wars found in database. "
+                "Please update wars from ESI before running this command."
+            )
 
+        if not options["disable_checks"]:
             updated: float = EveWar.objects.updated_percentage()
             if updated < 1:
                 raise CommandError(
@@ -72,5 +72,9 @@ def _calc_war_ids(max_special_ids: int):
     try:
         min_unfinished_war_id = unfinished_war_ids[max_special_ids]
     except IndexError:
-        min_unfinished_war_id = max(special_unfinished_war_ids) + 1
+        if special_unfinished_war_ids:
+            highest_id = max(special_unfinished_war_ids)
+        else:
+            highest_id = EveWar.objects.non_empty().aggregate(Max("id"))["id__max"]
+        min_unfinished_war_id = highest_id + 1
     return special_unfinished_war_ids, min_unfinished_war_id

@@ -86,16 +86,44 @@ class TestMainScreen(TestCase):
                     response.content.decode(),
                 )
 
-    @patch(MODULE_PATH + ".messages")
-    def test_user_can_remove_sync_char(self, mock_messages):
-        request = self.factory.get(
+    def test_user_can_remove_own_sync_char(self):
+        # given
+        sync_char = SyncedCharacterFactory(
+            manager=self.sync_manager, user=self.user_normal
+        )
+        self.client.force_login(self.user_normal)
+        # when
+        response = self.client.post(
+            reverse("standingssync:remove_character", args=(sync_char.pk,))
+        )
+        # then
+        self.assertRedirects(response, reverse("standingssync:characters"))
+        self.assertFalse(SyncedCharacter.objects.filter(pk=sync_char.pk).exists())
+
+    def test_user_can_not_remove_sync_char_of_other_user(self):
+        # given
+        self.client.force_login(self.user_normal)
+        # when
+        response = self.client.post(
             reverse("standingssync:remove_character", args=(self.sync_char.pk,))
         )
-        request.user = self.user_normal
-        response = views.remove_character(request, self.sync_char.pk)
-        self.assertEqual(response.status_code, HTTPStatus.FOUND)
-        self.assertTrue(mock_messages.success.called)
-        self.assertFalse(SyncedCharacter.objects.filter(pk=self.sync_char.pk).exists())
+        # then
+        self.assertEqual(response.status_code, HTTPStatus.NOT_FOUND)
+        self.assertTrue(SyncedCharacter.objects.filter(pk=self.sync_char.pk).exists())
+
+    def test_should_not_remove_sync_char_on_get_request(self):
+        # given
+        sync_char = SyncedCharacterFactory(
+            manager=self.sync_manager, user=self.user_normal
+        )
+        self.client.force_login(self.user_normal)
+        # when
+        response = self.client.get(
+            reverse("standingssync:remove_character", args=(sync_char.pk,))
+        )
+        # then
+        self.assertEqual(response.status_code, HTTPStatus.METHOD_NOT_ALLOWED)
+        self.assertTrue(SyncedCharacter.objects.filter(pk=sync_char.pk).exists())
 
 
 @patch(MODULE_PATH + ".tasks.run_character_sync")
@@ -235,6 +263,42 @@ class TestAddSyncChar(NoSocketsTestCase):
             .filter(character_ownership__character=alt_character)
             .exists()
         )
+
+    def test_should_show_warning_when_user_has_no_main(
+        self, mock_messages, mock_run_character_sync
+    ):
+        # given
+        user = UserMainDefaultFactory()
+        character = user.profile.main_character
+        user.profile.main_character = None
+        user.profile.save()
+
+        # when
+        response = self.make_request(user, character)
+
+        # then
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        self.assertEqual(response.url, reverse("standingssync:characters"))
+        self.assertTrue(mock_messages.warning.called)
+        self.assertFalse(SyncedCharacter.objects.exists())
+
+    def test_should_show_warning_when_alliance_has_no_sync_manager(
+        self, mock_messages, mock_run_character_sync
+    ):
+        # given
+        main = EveCharacterFactory(corporation__alliance=EveAllianceInfoFactory())
+        user = UserMainDefaultFactory(main_character__character=main)
+        alt_character = EveCharacterFactory()
+        add_character_to_user(user, alt_character)
+
+        # when
+        response = self.make_request(user, alt_character)
+
+        # then
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        self.assertEqual(response.url, reverse("standingssync:characters"))
+        self.assertTrue(mock_messages.warning.called)
+        self.assertFalse(SyncedCharacter.objects.exists())
 
 
 @patch(MODULE_PATH + ".tasks")

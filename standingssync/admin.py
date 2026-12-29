@@ -10,6 +10,25 @@ from standingssync import tasks
 from standingssync.models import EveContact, EveWar, SyncedCharacter, SyncManager
 
 
+class EveContactExcludedListFilter(admin.SimpleListFilter):
+    title = "excluded by filters"
+    parameter_name = "excluded"
+
+    def lookups(self, request, model_admin):
+        return (
+            ("yes", "yes"),
+            ("no", "no"),
+        )
+
+    def queryset(self, request, queryset):
+        included = EveContact.objects.apply_filters()
+        if self.value() == "yes":
+            return queryset.exclude(pk__in=included)
+        if self.value() == "no":
+            return queryset.filter(pk__in=included)
+        return queryset
+
+
 @admin.register(EveContact)
 class EveContactAdmin(admin.ModelAdmin):
     list_display = (
@@ -22,7 +41,12 @@ class EveContactAdmin(admin.ModelAdmin):
     list_display_links = None
     ordering = ("eve_entity__name",)
     list_select_related = True
-    list_filter = ("manager", "eve_entity__category", "is_war_target")
+    list_filter = (
+        "manager",
+        "eve_entity__category",
+        "is_war_target",
+        EveContactExcludedListFilter,
+    )
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)

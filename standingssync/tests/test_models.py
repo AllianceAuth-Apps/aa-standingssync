@@ -183,6 +183,22 @@ class TestSyncManager_RunSync(NoSocketsTestCase):
         # then
         self.assertTrue(got)
 
+    @patch(MODELS_PATH + ".EveEntity.objects.bulk_resolve_ids")
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    def test_should_save_contacts_when_names_can_not_be_resolved(
+        self, mock_bulk_resolve_ids, mock_esi_api
+    ):
+        # given
+        mock_bulk_resolve_ids.side_effect = RuntimeError
+        sm = SyncManagerFactory(user=self.user)
+        contact = EsiContactCharacterFactory()
+        mock_esi_api.fetch_alliance_contacts.return_value = {contact}
+        # when
+        result = sm.run_sync()
+        # then
+        self.assertTrue(result)
+        self.assertSetEqual(extract(sm.contacts, "eve_entity_id"), {contact.contact_id})
+
     def test_should_remove_obsolete_contacts_no_wt(self, mock_esi_api):
         # given
         sm = SyncManagerFactory(user=self.user)
@@ -621,10 +637,135 @@ class TestSyncManager_RunSync_Filters(NoSocketsTestCase):
                 sm.run_sync()
 
                 # then
-                got = set(sm.contacts.values_list("eve_entity__id", flat=True))
+                got = extract(sm.filtered_contacts(), "eve_entity_id")
                 want = {x.contact_id for x in tc.want}
                 self.assertSetEqual(got, want)
                 sm.delete()
+
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    def test_should_keep_standing_of_blue_character(self, mock_esi_api):
+        # given
+        character = EveCharacterFactory()
+        EveEntityCharacterFactory(id=character.character_id)
+        mock_esi_api.fetch_alliance_contacts.return_value = [
+            EsiContactCharacterFactory(contact_id=character.character_id, standing=5)
+        ]
+        for option in ["exclude_positive_standings", "exclude_character_contacts"]:
+            with self.subTest(option=option):
+                sm = SyncManagerFactory(user=self.user, **{option: True})
+
+                # when
+                sm.run_sync()
+                result = sm.effective_standing_with_character(character)
+                sm.delete()
+
+                # then
+                self.assertEqual(result, 5)
+
+    def test_should_not_filter_out_war_targets(self, mock_esi_api):
+        # given
+        sm = SyncManagerFactory(
+            user=self.user,
+            exclude_character_contacts=True,
+            exclude_negative_standings=True,
+        )
+        war_target = EveContactFactory(manager=sm, is_war_target=True)
+        EveContactFactory(manager=sm, standing=-5)
+
+        # when
+        result = sm.filtered_contacts()
+
+        # then
+        self.assertSetEqual(set(result), {war_target})
+
+    @pook.on
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True)
+    def test_should_keep_war_target_when_its_alliance_is_filtered_out(
+        self, mock_esi_api
+    ):
+        # given
+        sm = SyncManagerFactory(
+            user=self.user, compress_contacts=True, exclude_negative_standings=True
+        )
+        alliance = EveEntityAllianceFactory()
+        war_target = EveEntityCorporationFactory()
+        EveWarFactory(
+            aggressor=war_target,
+            defender=EveEntityAllianceFactory(id=sm.alliance.alliance_id),
+        )
+        mock_esi_api.fetch_alliance_contacts.return_value = {
+            EsiContact.from_eve_entity(alliance, standing=-10)
+        }
+        pook.get(
+            make_esi_url(f"corporations/{war_target.id}"),
+            reply=HTTPStatus.OK,
+            response_json={
+                "ceo_id": 90000001,
+                "creator_id": 90000001,
+                "alliance_id": alliance.id,
+                "member_count": 42,
+                "name": "name",
+                "tax_rate": 0,
+                "ticker": "ticker",
+            },
+        )
+        # when
+        sm.run_sync()
+        # then
+        got = extract(sm.filtered_contacts(), "eve_entity_id")
+        self.assertSetEqual(got, {war_target.id})
+
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    def test_should_filter_out_unresolved_character(self, mock_esi_api):
+        # given
+        sm = SyncManagerFactory(user=self.user, exclude_character_contacts=True)
+        contact = EsiContactCharacterFactory()
+        EveEntity.objects.create(id=contact.contact_id)  # unresolved
+        mock_esi_api.fetch_alliance_contacts.return_value = {contact}
+        # when
+        sm.run_sync()
+        # then
+        self.assertFalse(sm.filtered_contacts().exists())
+
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    def test_should_store_category_of_unresolved_contacts(self, mock_esi_api):
+        # given
+        contacts = {
+            EsiContactAllianceFactory(),
+            EsiContactCharacterFactory(),
+            EsiContactCorporationFactory(),
+            EsiContactFactionFactory(),
+        }
+        mock_esi_api.fetch_alliance_contacts.return_value = contacts
+        for entity_exists in (False, True):
+            with self.subTest(entity_exists=entity_exists):
+                EveEntity.objects.all().delete()
+                if entity_exists:
+                    for contact in contacts:
+                        EveEntity.objects.create(id=contact.contact_id)
+                sm = SyncManagerFactory(user=UserMainManagerFactory())
+                # when
+                sm.run_sync()
+                # then
+                got = {
+                    EsiContact.from_eve_contact(obj) for obj in sm.filtered_contacts()
+                }
+                self.assertSetEqual(got, contacts)
+
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    def test_should_not_change_resolved_entities(self, mock_esi_api):
+        # given
+        entity = EveEntityCorporationFactory(name="Wayne Technologies")
+        mock_esi_api.fetch_alliance_contacts.return_value = {
+            EsiContactCorporationFactory(contact_id=entity.id)
+        }
+        sm = SyncManagerFactory(user=self.user)
+        # when
+        sm.run_sync()
+        # then
+        entity.refresh_from_db()
+        self.assertEqual(entity.name, "Wayne Technologies")
+        self.assertEqual(entity.category, EveEntity.CATEGORY_CORPORATION)
 
 
 class TestSyncManager_AddWarTargets(NoSocketsTestCase):
@@ -1091,30 +1232,82 @@ class TestSyncCharacter_RunSync(NoSocketsTestCase):
         synced_character.refresh_from_db()
         self.assertFalse(synced_character.has_war_targets_label)
 
-    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
-    @patch(MODELS_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS", True)
     @patch(MODELS_PATH + ".STANDINGSSYNC_CHAR_MIN_STANDING", 0.01)
-    def test_should_not_sync_when_no_contacts(self, mock_esi_api, mock_notify):
+    def test_should_update_character_when_nothing_to_sync(
+        self, mock_esi_api, mock_notify
+    ):
         # given
-        synced_character = SyncedCharacterFactory()
-        sync_manager = synced_character.manager
-        EveContactFactory(
-            manager=sync_manager,
-            eve_entity=EveEntityCharacterFactory(id=synced_character.character_id),
-            standing=10,
+        wt_label = EsiContactLabelFactory(name=WAR_TARGET_LABEL)
+        personal_contact = EsiContactCharacterFactory()
+        old_war_target = EsiContactCorporationFactory(
+            standing=-10, label_ids=[wt_label.id]
         )
-        character_contact_1 = EsiContact.from_eve_entity(
-            EveEntityCharacterFactory(), -5
-        )
-        EsiCharacterContactsStub.create(
-            synced_character.character_id,
-            mock_esi_api,
-            contacts=[character_contact_1],
+
+        class Case(NamedTuple):
+            replace_contacts: bool
+            add_war_targets: bool
+            want: set[EsiContact]
+
+        cases = [
+            Case(False, False, {personal_contact, old_war_target}),
+            Case(False, True, {personal_contact}),
+            Case(True, False, set()),
+            Case(True, True, set()),
+        ]
+        for tc in cases:
+            with self.subTest(case=tc):
+                synced_character = SyncedCharacterFactory(
+                    manager__exclude_positive_standings=True, last_sync_at=None
+                )
+                EveContactFactory(
+                    manager=synced_character.manager,
+                    eve_entity=EveEntityCorporationFactory(
+                        id=synced_character.character.corporation_id
+                    ),
+                    standing=10,
+                )  # makes the character blue, but is excluded by the filter
+                character_contacts = EsiCharacterContactsStub.create(
+                    synced_character.character_id,
+                    mock_esi_api,
+                    contacts=[personal_contact, old_war_target],
+                    labels=[wt_label],
+                )
+                # when
+                with (
+                    patch(
+                        MODELS_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS",
+                        tc.replace_contacts,
+                    ),
+                    patch(
+                        MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS",
+                        tc.add_war_targets,
+                    ),
+                ):
+                    result = synced_character.run_sync()
+                # then
+                self.assertTrue(result)
+                self.assertSetEqual(character_contacts.contacts(), tc.want)
+                synced_character.refresh_from_db()
+                self.assertTrue(synced_character.is_sync_fresh)
+
+    @patch(MODELS_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS", True)
+    @patch(MODELS_PATH + ".STANDINGSSYNC_CHAR_MIN_STANDING", 0.0)
+    def test_should_not_update_character_when_manager_was_never_synced(
+        self, mock_esi_api, mock_notify
+    ):
+        # given
+        synced_character = SyncedCharacterFactory(manager__last_sync_at=None)
+        personal_contact = EsiContactCharacterFactory()
+        character_contacts = EsiCharacterContactsStub.create(
+            synced_character.character_id, mock_esi_api, contacts=[personal_contact]
         )
         # when
         result = synced_character.run_sync()
         # then
         self.assertIsNone(result)
+        self.assertSetEqual(character_contacts.contacts(), {personal_contact})
+        synced_character.refresh_from_db()
+        self.assertIsNone(synced_character.last_sync_at)
 
     def test_should_delete_contacts(self, mock_esi_api, mock_notify):
         # given

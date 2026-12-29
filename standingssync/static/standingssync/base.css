@@ -27,5 +27,5 @@ the inset box-shadow Bootstrap uses for striping and hover. */
     bottom: 0;
     left: 0;
     width: 4px;
-    background-color: var(--bs-danger);
+    background-color: var(--bs-warning);
 }

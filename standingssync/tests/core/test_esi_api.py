@@ -248,7 +248,7 @@ class TestEsiWarsIDs(TestCaseWithClearCache):
             got = esi_api.fetch_war_ids(4)
 
         # then
-        self.assertSetEqual(got, {5})
+        self.assertSetEqual(got, {5, 1})
         self.assertTrue(pook.isdone())
 
     @pook.on

@@ -118,9 +118,15 @@ class SyncManager(_SyncBaseModel):
             raise ValueError("No character ownership")
         return self.character_ownership.character
 
+    def filtered_contacts(self) -> models.QuerySet:
+        """Contacts to sync after applying the filters. Always includes war targets."""
+        return self.contacts.apply_filters()
+
     def contacts_for_sync(self, synced_character: "SyncedCharacter") -> models.QuerySet:
         """Relevant contacts for sync, which excludes the sync character."""
-        return self.contacts.exclude(eve_entity_id=synced_character.character_id)
+        return self.filtered_contacts().exclude(
+            eve_entity_id=synced_character.character_id
+        )
 
     def effective_standing_with_character(self, character: EveCharacter) -> float:
         """Effective standing of the alliance with a character."""
@@ -169,19 +175,6 @@ class SyncManager(_SyncBaseModel):
             raise RuntimeError(f"{self}: Can not sync. No valid token found.")
 
         esi_contacts = esi_api.fetch_alliance_contacts(self.alliance.alliance_id, token)
-        if self.exclude_positive_standings:
-            esi_contacts = {x for x in esi_contacts if x.standing <= 0}
-
-        if self.exclude_negative_standings:
-            esi_contacts = {x for x in esi_contacts if x.standing >= 0}
-
-        if self.exclude_character_contacts:
-            esi_contacts = {
-                x
-                for x in esi_contacts
-                if x.contact_type != EsiContact.Category.CHARACTER
-            }
-
         contacts = EsiContactsContainer.from_esi_contacts(esi_contacts)
         war_target_ids = self._add_war_targets(contacts)
 
@@ -197,7 +190,6 @@ class SyncManager(_SyncBaseModel):
 
         if force_update or new_version_hash != self.version_hash:
             self._save_new_contacts(contacts, war_target_ids, new_version_hash)
-            EveEntity.objects.bulk_resolve_ids(contacts.contact_ids())
             was_updated = True
         else:
             logger.info("%s: Alliance contacts are unchanged.", self)
@@ -254,15 +246,26 @@ class SyncManager(_SyncBaseModel):
         new_version_hash: str,
     ):
         self.contacts.all().delete()
-        contacts = [
-            EveContact(
-                manager=self,
-                eve_entity=EveEntity.objects.get_or_create(id=contact.contact_id)[0],
-                standing=contact.standing,
-                is_war_target=contact.contact_id in war_target_ids,
+        contacts = []
+        for contact in current_contacts.contacts():
+            category = contact.contact_type.value
+            eve_entity, _ = EveEntity.objects.get_or_create(
+                id=contact.contact_id, defaults={"category": category}
             )
-            for contact in current_contacts.contacts()
-        ]
+            if not eve_entity.category:
+                # entity was created earlier, but could not be resolved
+                eve_entity.category = category
+                eve_entity.save(update_fields=["category"])
+
+            contacts.append(
+                EveContact(
+                    manager=self,
+                    eve_entity=eve_entity,
+                    standing=contact.standing,
+                    is_war_target=contact.contact_id in war_target_ids,
+                )
+            )
+
         EveContact.objects.bulk_create(contacts, batch_size=500)
         self.version_hash = new_version_hash
         self.save()
@@ -318,7 +321,7 @@ class SyncedCharacter(_SyncBaseModel):
 
         Returns:
         - False when the sync character was deleted
-        - None when no update was needed
+        - None when the manager has not been synced yet
         - True when update was done successfully
         """
         if not self._has_sync_permissions():
@@ -332,8 +335,9 @@ class SyncedCharacter(_SyncBaseModel):
             logger.error("%s: Can not sync. No valid token found.", self)
             return False
 
-        if not self.manager.contacts_for_sync(self).exists():
-            logger.info("%s: No contacts to sync", self)
+        if not self.manager.last_sync_at:
+            # contacts are not known yet, so an empty list must not be applied
+            logger.info("%s: Manager has not been synced yet", self)
             return None
 
         current_contacts = self._fetch_current_contacts(token)

@@ -39,6 +39,13 @@ class TestCalcWarIds_Command(NoSocketsTestCase):
         with self.assertRaises(CommandError):
             call_command("standingssync_calc_war_ids", stdout=StringIO())
 
+    def test_should_abort_when_no_wars_found_and_checks_are_disabled(self):
+        # when/then
+        with self.assertRaises(CommandError):
+            call_command(
+                "standingssync_calc_war_ids", "--disable-checks", stdout=StringIO()
+            )
+
     def test_should_abort_when_some_wars_are_empty(self):
         # given
         EveWarFactory()
@@ -75,3 +82,15 @@ class TestCalcWarIds_Logic(NoSocketsTestCase):
         # then
         self.assertCountEqual(got_ids, [1])
         self.assertEqual(got_min, 2)
+
+    def test_should_return_id_after_highest_when_all_wars_are_finished(self):
+        # given
+        EveWarFactory(id=1, is_finished=True)
+        EveWarFactory(id=2, is_finished=True)
+
+        # when
+        got_ids, got_min = standingssync_calc_war_ids._calc_war_ids(2)
+
+        # then
+        self.assertEqual(got_ids, [])
+        self.assertEqual(got_min, 3)

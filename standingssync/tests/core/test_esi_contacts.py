@@ -1,4 +1,6 @@
 from http import HTTPStatus
+from itertools import product
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pook
@@ -53,6 +55,12 @@ class TestEsiContact(NoSocketsTestCase):
         # when/then
         with self.assertRaises(ValueError):
             EsiContact(1001, "xyz", 5.0)  # type: ignore
+
+    def test_should_convert_is_war_target_to_bool(self):
+        # when
+        obj = EsiContact(1001, "character", 5.0, is_war_target=1)  # type: ignore
+        # then
+        self.assertIs(obj.is_war_target, True)
 
     def test_should_create_all_types(self):
         # given
@@ -150,6 +158,22 @@ class TestEsiContact(NoSocketsTestCase):
                 # then
                 self.assertEqual(got, EsiContact(eve_entity.id, expected, 5.0))
                 self.assertFalse(got.is_war_target)
+
+    def test_should_create_from_eve_contacts(self):
+        cases = [
+            (EveEntityAllianceFactory(), EsiContact.Category.ALLIANCE),
+            (EveEntityCharacterFactory(), EsiContact.Category.CHARACTER),
+            (EveEntityCorporationFactory(), EsiContact.Category.CORPORATION),
+            (EveEntityFactionFactory(), EsiContact.Category.FACTION),
+        ]
+        for eve_entity, category in cases:
+            with self.subTest(category=category):
+                # given
+                eve_contact = EveContactFactory(eve_entity=eve_entity, standing=5.0)
+                # when
+                got = EsiContact.from_eve_contact(eve_contact)
+                # then
+                self.assertEqual(got, EsiContact(eve_entity.id, category, 5.0))
 
     def test_should_create_from_eve_entities_as_war_target(self):
         # when
@@ -654,6 +678,136 @@ class TestEsiContacts_Prune(NoSocketsTestCase):
         want = {alliance, character_2}
         self.assertSetEqual(got, want)
 
+    @patch(MODULE_PATH + ".esi")
+    def test_should_not_change_effective_standing_when_compressing(self, mock_esi):
+        # given
+        character_id, corporation_id, alliance_id = 1001, 2001, 3001
+        mock_esi.client.Character.PostCharactersAffiliation.return_value.result.return_value = [
+            SimpleNamespace(
+                character_id=character_id,
+                corporation_id=corporation_id,
+                alliance_id=alliance_id,
+            )
+        ]
+        mock_esi.client.Corporation.GetCorporationsCorporationId.return_value.result.return_value = SimpleNamespace(
+            alliance_id=alliance_id
+        )
+
+        def effective_standing(contacts: EsiContactsContainer) -> float:
+            for contact_id in (character_id, corporation_id, alliance_id):
+                if contact_id in contacts.contact_ids():
+                    return contacts.contact_by_id(contact_id).standing
+            return 0.0
+
+        standings = (None, -5, 0, 5)  # None = not a contact
+        for character, corporation, alliance in product(standings, repeat=3):
+            with self.subTest(
+                character=character, corporation=corporation, alliance=alliance
+            ):
+                contacts = EsiContactsContainer.from_esi_contacts(
+                    EsiContact(contact_id, category, standing)
+                    for contact_id, category, standing in (
+                        (character_id, "character", character),
+                        (corporation_id, "corporation", corporation),
+                        (alliance_id, "alliance", alliance),
+                    )
+                    if standing is not None
+                )
+                want = effective_standing(contacts)
+                # when
+                contacts.prune(unmask_war_targets=False, compress_contacts=True)
+                # then
+                self.assertEqual(effective_standing(contacts), want)
+
+    @patch(MODULE_PATH + ".esi")
+    def test_should_remove_all_redundant_contacts_when_compressing(self, mock_esi):
+        # given
+        alliance = EsiContactAllianceFactory(standing=5)
+        corporation = EsiContactCorporationFactory(standing=5)
+        character = EsiContactCharacterFactory(standing=5)
+        mock_esi.client.Character.PostCharactersAffiliation.return_value.result.return_value = [
+            SimpleNamespace(
+                character_id=character.contact_id,
+                corporation_id=corporation.contact_id,
+                alliance_id=alliance.contact_id,
+            )
+        ]
+        mock_esi.client.Corporation.GetCorporationsCorporationId.return_value.result.return_value = SimpleNamespace(
+            alliance_id=alliance.contact_id
+        )
+        contacts = EsiContactsContainer.from_esi_contacts(
+            [alliance, corporation, character]
+        )
+        # when
+        contacts.prune(unmask_war_targets=False, compress_contacts=True)
+        # then
+        self.assertSetEqual(contacts.contacts(), {alliance})
+
+    @patch(MODULE_PATH + ".esi")
+    def test_should_handle_war_target_corporation_in_war_target_alliance(
+        self, mock_esi
+    ):
+        # given
+        alliance = EsiContactAllianceFactory(standing=-10, is_war_target=True)
+        corporation = EsiContactCorporationFactory(standing=-10, is_war_target=True)
+        mock_esi.client.Corporation.GetCorporationsCorporationId.return_value.result.return_value = SimpleNamespace(
+            alliance_id=alliance.contact_id
+        )
+        cases = [(False, {alliance, corporation}), (True, {alliance})]
+        for unmask_war_targets, want in cases:
+            with self.subTest(unmask_war_targets=unmask_war_targets):
+                contacts = EsiContactsContainer.from_esi_contacts(
+                    [alliance, corporation]
+                )
+                # when
+                contacts.prune(
+                    unmask_war_targets=unmask_war_targets, compress_contacts=True
+                )
+                # then
+                self.assertSetEqual(contacts.contacts(), want)
+
+    @pook.on
+    def test_should_not_remove_character_when_corporation_has_different_standing(
+        self,
+    ):
+        # given
+        alliance = EsiContactAllianceFactory(standing=5)
+        corporation = EsiContactCorporationFactory(standing=-5)
+        character = EsiContactCharacterFactory(standing=5)
+        pook.post(
+            make_esi_url("characters/affiliation"),
+            reply=HTTPStatus.OK,
+            response_json=[
+                {
+                    "alliance_id": alliance.contact_id,
+                    "character_id": character.contact_id,
+                    "corporation_id": corporation.contact_id,
+                },
+            ],
+        )
+        pook.get(
+            make_esi_url(f"corporations/{corporation.contact_id}"),
+            reply=HTTPStatus.OK,
+            response_json={
+                "ceo_id": 90000001,
+                "creator_id": 90000001,
+                "alliance_id": alliance.contact_id,
+                "member_count": 42,
+                "name": "name",
+                "tax_rate": 0,
+                "ticker": "ticker",
+            },
+        )
+        contacts = EsiContactsContainer.from_esi_contacts(
+            [alliance, corporation, character]
+        )
+
+        # when
+        contacts.prune(unmask_war_targets=False, compress_contacts=True)
+
+        # then
+        self.assertSetEqual(contacts.contacts(), {alliance, corporation, character})
+
     @pook.on
     def test_should_remove_corporation_when_alliance_exists_and_has_same_standing(
         self,
@@ -875,6 +1029,34 @@ class TestEsiContacts_Prune(NoSocketsTestCase):
 
         want = {alliance, corporation}
         self.assertSetEqual(got, want)
+
+    @pook.on
+    def test_should_not_remove_war_target_corporation_when_alliance_has_same_standing(
+        self,
+    ):
+        # given
+        alliance = EsiContactAllianceFactory(standing=-10)
+        corporation = EsiContactCorporationFactory(standing=-10, is_war_target=True)
+        pook.get(
+            make_esi_url(f"corporations/{corporation.contact_id}"),
+            reply=HTTPStatus.OK,
+            response_json={
+                "ceo_id": 90000001,
+                "creator_id": 90000001,
+                "alliance_id": alliance.contact_id,
+                "member_count": 42,
+                "name": "name",
+                "tax_rate": 0,
+                "ticker": "ticker",
+            },
+        )
+        contacts = EsiContactsContainer.from_esi_contacts([alliance, corporation])
+
+        # when
+        contacts.prune(unmask_war_targets=False, compress_contacts=True)
+
+        # then
+        self.assertSetEqual(contacts.contacts(), {alliance, corporation})
 
     @pook.on
     def test_should_remove_characters_when_they_shadow_a_war_target_corporation(

@@ -6,6 +6,7 @@ from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext_lazy as _
+from django.views.decorators.http import require_POST
 from esi.decorators import token_required
 from esi.models import Token
 
@@ -88,12 +89,12 @@ def characters(request):
 
         alliance = sync_manager.alliance
         alliance_contacts_count = (
-            sync_manager.contacts.filter(is_war_target=False).count()  # type: ignore
+            sync_manager.filtered_contacts().filter(is_war_target=False).count()
             if STANDINGSSYNC_REPLACE_CONTACTS
             else None
         )
         alliance_war_targets_count = (
-            sync_manager.contacts.filter(is_war_target=True).count()  # type: ignore
+            sync_manager.filtered_contacts().filter(is_war_target=True).count()
             if STANDINGSSYNC_ADD_WAR_TARGETS
             else None
         )
@@ -159,10 +160,15 @@ def add_alliance_manager(request, token: Token):
 @token_required(scopes=SyncedCharacter.get_esi_scopes())  # type: ignore
 def add_character(request, token: Token):
     """add character to receive alliance contacts"""
-    alliance = get_object_or_404(
-        EveAllianceInfo, alliance_id=request.user.profile.main_character.alliance_id
-    )
-    sync_manager = get_object_or_404(SyncManager, alliance=alliance)
+    sync_manager = SyncManager.objects.fetch_for_user(request.user)
+    if not sync_manager:
+        messages.warning(
+            request,
+            "Can not add a character, because sync is not configured "
+            "for the alliance of your main character.",
+        )
+        return redirect("standingssync:characters")
+
     token_char = get_object_or_404(EveCharacter, character_id=token.character_id)
     if token_char.alliance_id == sync_manager.alliance.alliance_id:
         messages.warning(
@@ -203,9 +209,12 @@ def add_character(request, token: Token):
 
 @login_required
 @permission_required("standingssync.add_syncedcharacter")
+@require_POST
 def remove_character(request, alt_pk):
     """remove character from receiving alliance contacts"""
-    alt = get_object_or_404(SyncedCharacter, pk=alt_pk)
+    alt = get_object_or_404(
+        SyncedCharacter, pk=alt_pk, character_ownership__user=request.user
+    )
     alt_name = alt.character_ownership.character.character_name
     alt.delete()
     messages.success(request, f"Sync deactivated for {alt_name}")

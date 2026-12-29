@@ -123,3 +123,26 @@ class TestEvContactChangeList(TestCase):
 
         # then
         self.assertEqual(response.status_code, HTTPStatus.OK)
+
+    def test_should_filter_by_excluded_contacts(self):
+        # given
+        user = UserFactory(is_superuser=True, is_staff=True)
+        self.client.force_login(user)
+        sm_1 = SyncManagerFactory(exclude_positive_standings=True)
+        good_1 = EveContactFactory(manager=sm_1, standing=5)
+        bad_1 = EveContactFactory(manager=sm_1, standing=-5)
+        sm_2 = SyncManagerFactory(exclude_negative_standings=True)
+        good_2 = EveContactFactory(manager=sm_2, standing=5)
+        bad_2 = EveContactFactory(manager=sm_2, standing=-5)
+        cases = [
+            ("", {good_1, bad_1, good_2, bad_2}),
+            ("?excluded=yes", {good_1, bad_2}),
+            ("?excluded=no", {bad_1, good_2}),
+        ]
+        for query, expected in cases:
+            with self.subTest(query=query):
+                # when
+                response = self.client.get(f"/admin/standingssync/evecontact/{query}")
+
+                # then
+                self.assertSetEqual(set(response.context["cl"].queryset), expected)

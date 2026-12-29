@@ -75,7 +75,7 @@ class EsiContact:
         object.__setattr__(self, "contact_type", self.Category(self.contact_type))
         object.__setattr__(self, "standing", float(self.standing))
         object.__setattr__(self, "label_ids", frozenset(self.label_ids))
-        object.__setattr__(self, "is_war_targets", bool(self.is_war_target))
+        object.__setattr__(self, "is_war_target", bool(self.is_war_target))
 
     def clone(self, **kwargs) -> "EsiContact":
         """Clone this object and optional overwrite field values with kwargs."""
@@ -139,16 +139,8 @@ class EsiContact:
     @classmethod
     def from_eve_contact(cls, eve_contact: Any, label_ids=None) -> "EsiContact":
         """Create new instance from an EveContact object."""
-        contact_type_map = {
-            EveEntity.CATEGORY_ALLIANCE: cls.Category.ALLIANCE,
-            EveEntity.CATEGORY_CHARACTER: cls.Category.CHARACTER,
-            EveEntity.CATEGORY_CORPORATION: cls.Category.CORPORATION,
-        }
-        return cls(
-            contact_id=eve_contact.eve_entity.id,
-            contact_type=contact_type_map[eve_contact.eve_entity.category],
-            standing=eve_contact.standing,
-            label_ids=label_ids if label_ids else frozenset(),
+        return cls.from_eve_entity(
+            eve_contact.eve_entity, standing=eve_contact.standing, label_ids=label_ids
         )
 
 
@@ -357,7 +349,12 @@ class EsiContactsContainer:
                 del corporations[corporation_id]
                 continue
 
-            if compress_contacts and alliance and alliance.standing == obj.standing:
+            if (
+                compress_contacts
+                and alliance
+                and alliance.standing == obj.standing
+                and not obj.is_war_target  # alliance might be excluded by filters
+            ):
                 del corporations[corporation_id]
                 continue
 
@@ -391,7 +388,12 @@ class EsiContactsContainer:
                 del characters[character_id]
                 continue
 
-            if compress_contacts and alliance and alliance.standing == obj.standing:
+            if (
+                compress_contacts
+                and not corporation  # would override the alliance
+                and alliance
+                and alliance.standing == obj.standing
+            ):
                 del characters[character_id]
                 continue
 

@@ -26,6 +26,21 @@ class EveContactQuerySet(models.QuerySet):  # noqa: D101
             contacts_by_standing[contact.standing].add(contact)
         return dict(sorted(contacts_by_standing.items()))
 
+    def apply_filters(self) -> models.QuerySet:
+        """Remove contacts excluded by the filters of their manager.
+
+        War targets are never removed.
+        """
+        is_excluded = (
+            Q(manager__exclude_positive_standings=True, standing__gt=0)
+            | Q(manager__exclude_negative_standings=True, standing__lt=0)
+            | Q(
+                manager__exclude_character_contacts=True,
+                eve_entity__category=EveEntity.CATEGORY_CHARACTER,
+            )
+        )
+        return self.filter(Q(is_war_target=True) | ~is_excluded)
+
 
 class EveContactManagerBase(models.Manager):  # noqa: D101
     pass

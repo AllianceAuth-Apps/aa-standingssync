@@ -2,6 +2,7 @@ import datetime as dt
 from unittest.mock import MagicMock, patch
 
 from django.utils.timezone import now
+from eveuniverse.models import EveEntity
 from eveuniverse.tests.testdata.factories_2 import EveEntityAllianceFactory
 
 from app_utils.testdata_factories import EveAllianceInfoFactory, UserFactory
@@ -61,6 +62,19 @@ class TestEveContactManager(NoSocketsTestCase):
         self.maxDiff = None
         self.assertDictEqual(result, expected)
         self.assertListEqual(list(result.keys()), list(expected.keys()))
+
+    def test_apply_filters_should_keep_contact_with_unresolved_category(self):
+        # given
+        sync_manager = SyncManagerFactory(exclude_character_contacts=True)
+        contact = EveContactFactory(
+            manager=sync_manager, eve_entity=EveEntity.objects.create(id=1234567)
+        )
+
+        # when
+        result = sync_manager.contacts.apply_filters()
+
+        # then
+        self.assertSetEqual(set(result), {contact})
 
 
 class TestEveWarManagerWarTargets(NoSocketsTestCase):

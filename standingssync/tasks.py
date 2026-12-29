@@ -7,6 +7,7 @@ from celery import Task, shared_task
 from django.db.models import QuerySet
 from esi.decorators import rate_limit_retry_task
 from eveuniverse.core.esitools import is_esi_online
+from eveuniverse.tasks import update_unresolved_eve_entities
 
 from allianceauth.services.hooks import get_extension_logger
 from allianceauth.services.tasks import QueueOnce
@@ -48,7 +49,12 @@ def run_manager_sync(_self, manager_pk: int, force_update: bool = False):
     """
     sm = SyncManager.objects.get(pk=manager_pk)
     sm.run_sync(force_update)
-    if sm.contacts.count() > MAX_CHARACTER_CONTACTS:
+
+    # names are only needed for display, so this must not block the sync
+    if sm.contacts.filter(eve_entity__name="").exists():
+        update_unresolved_eve_entities.apply_async(priority=DEFAULT_TASK_PRIORITY)
+
+    if sm.filtered_contacts().count() > MAX_CHARACTER_CONTACTS:
         raise RuntimeError(f"{sm}: Too many contacts")
 
     for character_pk in sm.synced_characters.values_list("pk", flat=True):
