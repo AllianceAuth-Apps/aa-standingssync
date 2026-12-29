@@ -8,11 +8,6 @@
     vertical-align: middle
 }
 
-/* fix to remove vertical slider when in response mode */
-.table-width-fix {
-    width: 100% !important;
-}
-
 /* sync errors: colored stripe on the left edge of the row.
 Drawn inside the cell, because a border would sit outside
 the inset box-shadow Bootstrap uses for striping and hover. */

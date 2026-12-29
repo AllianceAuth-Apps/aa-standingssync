@@ -270,6 +270,30 @@ class TestSyncWars(NoSocketsTestCase):
         # then
         self.assertEqual(mock_update_from_esi.call_count, 1)
 
+    def test_should_retry_with_delay_when_more_wars_to_update(
+        self, mock_update_from_esi: MagicMock
+    ):
+        # given
+        EveWarEmptyFactory(id=1)
+        war = EveWarEmptyFactory(id=2)
+
+        def update():
+            war.finished = now()
+            war.save()
+
+        mock_update_from_esi.side_effect = update
+        # when
+        with (
+            patch.object(
+                tasks.sync_stale_war, "retry", side_effect=Retry
+            ) as mock_retry,
+            self.assertRaises(Retry),
+        ):
+            tasks.sync_stale_war.delay()
+        # then
+        self.assertEqual(mock_update_from_esi.call_count, 1)
+        mock_retry.assert_called_once_with(countdown=tasks.SYNC_WAR_DELAY)
+
     def test_should_exit_when_no_wars_to_update(self, mock_update_from_esi: MagicMock):
         # given
         EveWarFactory(finished=now())

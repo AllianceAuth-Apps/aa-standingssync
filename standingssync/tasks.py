@@ -1,7 +1,5 @@
 """Tasks for standingssync."""
 
-import time
-
 from celery import Task, shared_task
 
 from django.db.models import QuerySet
@@ -21,7 +19,7 @@ logger = get_extension_logger(__name__)
 
 DEFAULT_TASK_PRIORITY = 6
 ONCE_TIMEOUT = 1000  # once timeout determined by max rate limit reset + contingency
-SYNC_WAR_DELAY = 0.6  # delay in seconds for fetching each war with contigency.
+SYNC_WAR_DELAY = 0.6  # delay in seconds for fetching each war with contingency.
 
 
 @shared_task(base=QueueOnce)
@@ -102,7 +100,7 @@ def sync_stale_war(self: Task):
     if not war:
         return
 
-    logger.info(
+    logger.debug(
         "%d stale wars need to be updated. Starting to update war ID %d",
         wars_to_update.count(),
         war.id,
@@ -110,9 +108,6 @@ def sync_stale_war(self: Task):
     war.update_from_esi()
     logger.info("Updated war with ID %d", war.id)
 
-    delay = SYNC_WAR_DELAY
-    logger.debug("Waiting %f seconds for next rate limit slot", delay)
-    time.sleep(delay)
-
     if EveWar.objects.needs_update().exists():
-        self.retry(countdown=0.01)
+        logger.debug("Waiting %f seconds for next rate limit slot", SYNC_WAR_DELAY)
+        self.retry(countdown=SYNC_WAR_DELAY)
