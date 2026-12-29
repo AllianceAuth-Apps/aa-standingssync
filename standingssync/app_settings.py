@@ -40,35 +40,25 @@ STANDINGSSYNC_UNFINISHED_WARS_EXCEPTION_IDS = clean_setting(
     "STANDINGSSYNC_UNFINISHED_WARS_EXCEPTION_IDS",
     [
         734022,
-        748895,
-        756575,
-        757763,
-        758152,
-        758264,
-        758295,
-        758365,
-        758370,
-        758447,
-        758739,
-        758761,
-        758770,
-        758945,
-        758969,
-        758970,
-        758971,
-        759161,
-        759533,
-        759534,
-        759535,
-        759536,
-        759581,
-        759582,
-        759584,
-        759585,
-        759586,
-        759587,
-        759592,
-        759593,
+        759665,
+        760904,
+        762254,
+        762404,
+        762982,
+        763341,
+        763448,
+        763826,
+        763926,
+        763975,
+        764163,
+        764164,
+        764165,
+        764166,
+        764216,
+        764232,
+        764318,
+        764357,
+        764359,
     ],
 )
 """IDs of unfinished wars, with IDs below the above minimum threshold.
@@ -79,7 +69,7 @@ despite there ID being below the minimum ID.
 """
 
 STANDINGSSYNC_UNFINISHED_WARS_MINIMUM_ID = clean_setting(
-    "STANDINGSSYNC_UNFINISHED_WARS_MINIMUM_ID", 759665
+    "STANDINGSSYNC_UNFINISHED_WARS_MINIMUM_ID", 764361
 )
 """Smallest war ID to fetch from ESI.
 
