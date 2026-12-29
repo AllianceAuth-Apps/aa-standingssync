@@ -697,6 +697,43 @@ class TestSyncManager_RunSync_Filters(NoSocketsTestCase):
         # then
         self.assertSetEqual(set(result), {war_target})
 
+    @pook.on
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True)
+    def test_should_keep_war_target_when_its_alliance_is_filtered_out(
+        self, mock_esi_api
+    ):
+        # given
+        sm = SyncManagerFactory(
+            user=self.user, compress_contacts=True, exclude_negative_standings=True
+        )
+        alliance = EveEntityAllianceFactory()
+        war_target = EveEntityCorporationFactory()
+        EveWarFactory(
+            aggressor=war_target,
+            defender=EveEntityAllianceFactory(id=sm.alliance.alliance_id),
+        )
+        mock_esi_api.fetch_alliance_contacts.return_value = {
+            EsiContact.from_eve_entity(alliance, standing=-10)
+        }
+        pook.get(
+            make_esi_url(f"corporations/{war_target.id}"),
+            reply=HTTPStatus.OK,
+            response_json={
+                "ceo_id": 90000001,
+                "creator_id": 90000001,
+                "alliance_id": alliance.id,
+                "member_count": 42,
+                "name": "name",
+                "tax_rate": 0,
+                "ticker": "ticker",
+            },
+        )
+        # when
+        sm.run_sync()
+        # then
+        got = extract(sm.filtered_contacts(), "eve_entity_id")
+        self.assertSetEqual(got, {war_target.id})
+
 
 class TestSyncManager_AddWarTargets(NoSocketsTestCase):
     def test_should_add_war_targets(self):

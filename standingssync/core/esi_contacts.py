@@ -349,7 +349,12 @@ class EsiContactsContainer:
                 del corporations[corporation_id]
                 continue
 
-            if compress_contacts and alliance and alliance.standing == obj.standing:
+            if (
+                compress_contacts
+                and alliance
+                and alliance.standing == obj.standing
+                and not obj.is_war_target  # alliance might be excluded by filters
+            ):
                 del corporations[corporation_id]
                 continue
 
