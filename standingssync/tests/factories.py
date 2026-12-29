@@ -110,6 +110,7 @@ class SyncManagerFactory(
     class Params:
         user = factory.SubFactory(UserMainManagerFactory)
 
+    last_sync_at = factory.LazyFunction(now)
     version_hash = factory.fuzzy.FuzzyText(length=32)
 
     @factory.lazy_attribute

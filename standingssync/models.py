@@ -321,7 +321,7 @@ class SyncedCharacter(_SyncBaseModel):
 
         Returns:
         - False when the sync character was deleted
-        - None when no update was needed
+        - None when the manager has not been synced yet
         - True when update was done successfully
         """
         if not self._has_sync_permissions():
@@ -335,8 +335,9 @@ class SyncedCharacter(_SyncBaseModel):
             logger.error("%s: Can not sync. No valid token found.", self)
             return False
 
-        if not self.manager.contacts_for_sync(self).exists():
-            logger.info("%s: No contacts to sync", self)
+        if not self.manager.last_sync_at:
+            # contacts are not known yet, so an empty list must not be applied
+            logger.info("%s: Manager has not been synced yet", self)
             return None
 
         current_contacts = self._fetch_current_contacts(token)
