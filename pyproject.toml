@@ -30,7 +30,7 @@ dependencies = [
     "django-eveuniverse>=2.2",
 ]
 [project.optional-dependencies]
-test = ["coverage", "factory_boy", "pookx"]
+test = ["coverage", "factory_boy>=3.3,<4", "pook>=2.2"]
 
 [project.urls]
 Homepage = "https://github.com/AllianceAuth-Apps/aa-standingssync"
