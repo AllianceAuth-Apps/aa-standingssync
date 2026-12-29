@@ -54,6 +54,12 @@ class TestEsiContact(NoSocketsTestCase):
         with self.assertRaises(ValueError):
             EsiContact(1001, "xyz", 5.0)  # type: ignore
 
+    def test_should_convert_is_war_target_to_bool(self):
+        # when
+        obj = EsiContact(1001, "character", 5.0, is_war_target=1)  # type: ignore
+        # then
+        self.assertIs(obj.is_war_target, True)
+
     def test_should_create_all_types(self):
         # given
         params = [

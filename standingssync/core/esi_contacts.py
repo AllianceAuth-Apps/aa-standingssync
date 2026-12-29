@@ -75,7 +75,7 @@ class EsiContact:
         object.__setattr__(self, "contact_type", self.Category(self.contact_type))
         object.__setattr__(self, "standing", float(self.standing))
         object.__setattr__(self, "label_ids", frozenset(self.label_ids))
-        object.__setattr__(self, "is_war_targets", bool(self.is_war_target))
+        object.__setattr__(self, "is_war_target", bool(self.is_war_target))
 
     def clone(self, **kwargs) -> "EsiContact":
         """Clone this object and optional overwrite field values with kwargs."""
