@@ -125,7 +125,8 @@ class SyncManagerFactory(
         if not create:
             return
         EveEntityAllianceFactory(
-            id=self.alliance.alliance_id, name=self.alliance.alliance_name  # type: ignore
+            id=self.alliance.alliance_id,  # type: ignore
+            name=self.alliance.alliance_name,  # type: ignore
         )
 
 
@@ -171,13 +172,13 @@ class EveContactFactory(
 
 
 class EsiContactDictFactory(factory.base.DictFactory, metaclass=BaseMetaFactory[dict]):
-    contact_id = factory.fuzzy.FuzzyInteger(90_000, 99_999)
+    contact_id = factory.Sequence(lambda n: 90_001 + n)
     contact_type = factory.fuzzy.FuzzyChoice(["character", "corporation", "alliance"])
     standing = factory.fuzzy.FuzzyFloat(-10.0, 10.0)
 
 
 class EsiLabelDictFactory(factory.base.DictFactory, metaclass=BaseMetaFactory[dict]):
-    label_id = factory.fuzzy.FuzzyInteger(1, 9_999)
+    label_id = factory.Sequence(lambda n: 1 + n)
     label_name = factory.Faker("word")
 
 
@@ -185,7 +186,7 @@ class EsiContactFactory(factory.base.Factory, metaclass=BaseMetaFactory[EsiConta
     class Meta:
         model = EsiContact
 
-    contact_id = factory.fuzzy.FuzzyInteger(90_000, 99_999)
+    contact_id = factory.Sequence(lambda n: 90_001 + n)
     contact_type = factory.fuzzy.FuzzyChoice(list(EsiContact.Category))
     standing = factory.fuzzy.FuzzyFloat(-10.0, 10.0)
 
@@ -240,5 +241,5 @@ class EsiContactLabelFactory(
     class Meta:
         model = EsiContactLabel
 
-    id = factory.fuzzy.FuzzyInteger(1, 9_999)
+    id = factory.Sequence(lambda n: 1 + n)
     name = factory.Faker("word")

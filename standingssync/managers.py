@@ -1,10 +1,8 @@
 """Managers for standingssync."""
 
-# pylint: disable = redefined-builtin, missing-class-docstring
-
 import datetime as dt
 from collections import defaultdict
-from typing import Any, Dict
+from typing import Any
 
 from django.contrib.auth.models import User
 from django.db import models
@@ -20,8 +18,8 @@ from standingssync.core import esi_api
 logger = get_extension_logger(__name__)
 
 
-class EveContactQuerySet(models.QuerySet):
-    def grouped_by_standing(self) -> Dict[int, Any]:
+class EveContactQuerySet(models.QuerySet):  # noqa: D101
+    def grouped_by_standing(self) -> dict[int, Any]:
         """Group alliance contacts by standing and convert into sorted dict."""
         contacts_by_standing = defaultdict(set)
         for contact in self.all():
@@ -29,14 +27,14 @@ class EveContactQuerySet(models.QuerySet):
         return dict(sorted(contacts_by_standing.items()))
 
 
-class EveContactManagerBase(models.Manager):
+class EveContactManagerBase(models.Manager):  # noqa: D101
     pass
 
 
 EveContactManager = EveContactManagerBase.from_queryset(EveContactQuerySet)
 
 
-class EveWarQuerySet(models.QuerySet):
+class EveWarQuerySet(models.QuerySet):  # noqa: D101
     def annotate_state(self) -> models.QuerySet:
         """Add state field to queryset."""
         from standingssync.models import EveWar
@@ -135,7 +133,7 @@ class EveWarQuerySet(models.QuerySet):
         )
 
 
-class EveWarManagerBase(models.Manager):
+class EveWarManagerBase(models.Manager):  # noqa: D101
     def alliance_war_targets(
         self, alliance: EveAllianceInfo
     ) -> models.QuerySet[EveEntity]:
@@ -174,7 +172,7 @@ class EveWarManagerBase(models.Manager):
         logger.info("Created %d new wars", len(unknown_ids))
 
     def updated_percentage(self) -> float:
-        "Return the percentage of updated wars. Will return 0 when there are no wars."
+        """Return the percentage of updated wars. Will return 0 when there are no wars."""
         total = self.count()
         if not total:
             return 0
@@ -185,7 +183,7 @@ class EveWarManagerBase(models.Manager):
 EveWarManager = EveWarManagerBase.from_queryset(EveWarQuerySet)
 
 
-class SyncManagerManager(models.Manager):
+class SyncManagerManager(models.Manager):  # noqa: D101
     def fetch_for_user(self, user: User) -> Any:
         """Fetch sync manager for given user. Return None if no match is found."""
         if not user.profile.main_character:

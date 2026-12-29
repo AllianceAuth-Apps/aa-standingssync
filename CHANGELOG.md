@@ -26,9 +26,9 @@ This does not change the frequency of updates, but reduces potential load peaks 
 The new configuration is:
 
 ```python
-CELERYBEAT_SCHEDULE['standingssync.run_regular_sync'] = {
-    'task': 'standingssync.tasks.run_regular_sync',
-    'schedule': 7200
+CELERYBEAT_SCHEDULE["standingssync.run_regular_sync"] = {
+    "task": "standingssync.tasks.run_regular_sync",
+    "schedule": 7200,
 }
 ```
 
@@ -83,9 +83,9 @@ This does not change the frequency of updates, but reduces potential load peaks 
 The new configuration is:
 
 ```python
-CELERYBEAT_SCHEDULE['standingssync.run_regular_sync'] = {
-    'task': 'standingssync.tasks.run_regular_sync',
-    'schedule': 7200
+CELERYBEAT_SCHEDULE["standingssync.run_regular_sync"] = {
+    "task": "standingssync.tasks.run_regular_sync",
+    "schedule": 7200,
 }
 ```
 
@@ -111,9 +111,9 @@ The new default configuration looks like this:
 
 ```python
 # settings for standingssync
-CELERYBEAT_SCHEDULE['standingssync.run_regular_sync'] = {
-    'task': 'standingssync.tasks.run_regular_sync',
-    'schedule': 7200
+CELERYBEAT_SCHEDULE["standingssync.run_regular_sync"] = {
+    "task": "standingssync.tasks.run_regular_sync",
+    "schedule": 7200,
 }
 ```
 

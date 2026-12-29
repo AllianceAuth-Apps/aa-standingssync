@@ -1,7 +1,5 @@
 """Admin site for standingssync."""
 
-# pylint: disable = missing-class-docstring, missing-function-docstring
-
 from django.contrib import admin
 from django.db.models import Prefetch
 from django.utils.html import format_html
@@ -139,10 +137,6 @@ class EveWarAdmin(admin.ModelAdmin):
 
     def _state(self, obj) -> str:
         return EveWar.State(obj.state).label
-
-    # def _allies(self, obj):
-    #     allies = sorted([str(ally) for ally in obj.allies.all()])
-    #     return format_html("<br>".join(allies)) if allies else "-"
 
     def changelist_view(self, request, extra_context=None):
         extra_context = extra_context or {}

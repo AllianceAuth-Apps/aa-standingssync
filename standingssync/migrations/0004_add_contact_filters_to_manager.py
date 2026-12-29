@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("standingssync", "0003_allow_empty_evewar_objects"),
     ]

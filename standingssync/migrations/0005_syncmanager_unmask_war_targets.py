@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-
     dependencies = [
         ("standingssync", "0004_add_contact_filters_to_manager"),
     ]

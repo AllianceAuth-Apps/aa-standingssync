@@ -1,7 +1,6 @@
 """Models for standingssync."""
 
 import datetime as dt
-from typing import Optional, Set
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ObjectDoesNotExist
@@ -207,7 +206,7 @@ class SyncManager(_SyncBaseModel):
         self.record_successful_sync()
         return was_updated
 
-    def fetch_token(self) -> Optional[Token]:
+    def fetch_token(self) -> Token | None:
         """Fetch valid token with required scopes."""
         if not self.character_ownership:
             return None
@@ -223,7 +222,7 @@ class SyncManager(_SyncBaseModel):
         )
         return token
 
-    def _add_war_targets(self, contacts: EsiContactsContainer) -> Set[int]:
+    def _add_war_targets(self, contacts: EsiContactsContainer) -> set[int]:
         """Add war targets to contacts (if enabled).
 
         Returns contact IDs of war targets.
@@ -251,7 +250,7 @@ class SyncManager(_SyncBaseModel):
     def _save_new_contacts(
         self,
         current_contacts: EsiContactsContainer,
-        war_target_ids: Set[int],
+        war_target_ids: set[int],
         new_version_hash: str,
     ):
         self.contacts.all().delete()
@@ -306,11 +305,11 @@ class SyncedCharacter(_SyncBaseModel):
         return self.character_ownership.character
 
     @property
-    def character_id(self) -> Optional[int]:
+    def character_id(self) -> int | None:
         """Return character ID of the EveCharacter used to sync."""
         return self.character.character_id if self.character else None
 
-    def run_sync(self) -> Optional[bool]:
+    def run_sync(self) -> bool | None:
         """Sync in-game contacts for given character with alliance contacts
         and/or war targets.
 
@@ -411,7 +410,7 @@ class SyncedCharacter(_SyncBaseModel):
 
         return True
 
-    def fetch_token(self) -> Optional[Token]:
+    def fetch_token(self) -> Token | None:
         """Fetch valid token with required scopes.
 
         Will deactivate this character if any severe issues are encountered.
@@ -436,7 +435,7 @@ class SyncedCharacter(_SyncBaseModel):
 
         return token
 
-    def _valid_token(self) -> Optional[Token]:
+    def _valid_token(self) -> Token | None:
         return (
             Token.objects.filter(
                 user=self.character_ownership.user,
@@ -474,10 +473,12 @@ class SyncedCharacter(_SyncBaseModel):
         if character_eff_standing < STANDINGSSYNC_CHAR_MIN_STANDING:
             logger.info(
                 "%s: sync deactivated because character is no longer considered blue. "
-                f"It's standing is: {character_eff_standing}, "
+                "It's standing is: %s, "
                 "while STANDINGSSYNC_CHAR_MIN_STANDING is: "
-                f"{STANDINGSSYNC_CHAR_MIN_STANDING} ",
+                "%s ",
                 self,
+                character_eff_standing,
+                STANDINGSSYNC_CHAR_MIN_STANDING,
             )
             self._deactivate_sync(
                 "your character is no longer blue with the alliance. "
@@ -562,7 +563,7 @@ class EveWar(models.Model):
         UNKNOWN = "unknown"  # state is unknown
 
         @classmethod
-        def active_states(cls) -> Set["EveWar.State"]:
+        def active_states(cls) -> set["EveWar.State"]:
             """Return all states representing an active war."""
             return {cls.ONGOING, cls.CONCLUDING, cls.RETRACTED}
 
