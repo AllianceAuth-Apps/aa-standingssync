@@ -159,6 +159,23 @@ class TestManagerSync(TestCase):
         with self.assertRaises(RuntimeError):
             tasks.run_manager_sync(sm.pk)
 
+    @patch(TASKS_PATH + ".MAX_CHARACTER_CONTACTS", 1)
+    @patch(MODELS_PATH + ".SyncManager.run_sync")
+    def test_should_not_count_filtered_out_contacts_for_limit(
+        self, mock_run_sync, mock_run_character_sync
+    ):
+        # given
+        sm = SyncManagerFactory(user=self.user_manager, exclude_negative_standings=True)
+        SyncedCharacterFactory(manager=sm)
+        EveContactFactory(manager=sm, standing=5)
+        EveContactFactory(manager=sm, standing=-5)
+
+        # when
+        tasks.run_manager_sync(sm.pk)
+
+        # then
+        self.assertTrue(mock_run_character_sync.apply_async.called)
+
 
 @override_settings(CELERY_ALWAYS_EAGER=True, CELERY_EAGER_PROPAGATES_EXCEPTIONS=True)
 @patch(TASKS_PATH + ".sync_stale_war")

@@ -621,10 +621,46 @@ class TestSyncManager_RunSync_Filters(NoSocketsTestCase):
                 sm.run_sync()
 
                 # then
-                got = set(sm.contacts.values_list("eve_entity__id", flat=True))
+                got = extract(sm.filtered_contacts(), "eve_entity_id")
                 want = {x.contact_id for x in tc.want}
                 self.assertSetEqual(got, want)
                 sm.delete()
+
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    def test_should_keep_standing_of_blue_character(self, mock_esi_api):
+        # given
+        character = EveCharacterFactory()
+        EveEntityCharacterFactory(id=character.character_id)
+        mock_esi_api.fetch_alliance_contacts.return_value = [
+            EsiContactCharacterFactory(contact_id=character.character_id, standing=5)
+        ]
+        for option in ["exclude_positive_standings", "exclude_character_contacts"]:
+            with self.subTest(option=option):
+                sm = SyncManagerFactory(user=self.user, **{option: True})
+
+                # when
+                sm.run_sync()
+                result = sm.effective_standing_with_character(character)
+                sm.delete()
+
+                # then
+                self.assertEqual(result, 5)
+
+    def test_should_not_filter_out_war_targets(self, mock_esi_api):
+        # given
+        sm = SyncManagerFactory(
+            user=self.user,
+            exclude_character_contacts=True,
+            exclude_negative_standings=True,
+        )
+        war_target = EveContactFactory(manager=sm, is_war_target=True)
+        EveContactFactory(manager=sm, standing=-5)
+
+        # when
+        result = sm.filtered_contacts()
+
+        # then
+        self.assertSetEqual(set(result), {war_target})
 
 
 class TestSyncManager_AddWarTargets(NoSocketsTestCase):

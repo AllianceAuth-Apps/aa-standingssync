@@ -89,12 +89,12 @@ def characters(request):
 
         alliance = sync_manager.alliance
         alliance_contacts_count = (
-            sync_manager.contacts.filter(is_war_target=False).count()  # type: ignore
+            sync_manager.filtered_contacts().filter(is_war_target=False).count()
             if STANDINGSSYNC_REPLACE_CONTACTS
             else None
         )
         alliance_war_targets_count = (
-            sync_manager.contacts.filter(is_war_target=True).count()  # type: ignore
+            sync_manager.filtered_contacts().filter(is_war_target=True).count()
             if STANDINGSSYNC_ADD_WAR_TARGETS
             else None
         )

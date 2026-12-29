@@ -118,9 +118,15 @@ class SyncManager(_SyncBaseModel):
             raise ValueError("No character ownership")
         return self.character_ownership.character
 
+    def filtered_contacts(self) -> models.QuerySet:
+        """Contacts to sync after applying the filters. Always includes war targets."""
+        return self.contacts.apply_filters()
+
     def contacts_for_sync(self, synced_character: "SyncedCharacter") -> models.QuerySet:
         """Relevant contacts for sync, which excludes the sync character."""
-        return self.contacts.exclude(eve_entity_id=synced_character.character_id)
+        return self.filtered_contacts().exclude(
+            eve_entity_id=synced_character.character_id
+        )
 
     def effective_standing_with_character(self, character: EveCharacter) -> float:
         """Effective standing of the alliance with a character."""
@@ -169,19 +175,6 @@ class SyncManager(_SyncBaseModel):
             raise RuntimeError(f"{self}: Can not sync. No valid token found.")
 
         esi_contacts = esi_api.fetch_alliance_contacts(self.alliance.alliance_id, token)
-        if self.exclude_positive_standings:
-            esi_contacts = {x for x in esi_contacts if x.standing <= 0}
-
-        if self.exclude_negative_standings:
-            esi_contacts = {x for x in esi_contacts if x.standing >= 0}
-
-        if self.exclude_character_contacts:
-            esi_contacts = {
-                x
-                for x in esi_contacts
-                if x.contact_type != EsiContact.Category.CHARACTER
-            }
-
         contacts = EsiContactsContainer.from_esi_contacts(esi_contacts)
         war_target_ids = self._add_war_targets(contacts)
 

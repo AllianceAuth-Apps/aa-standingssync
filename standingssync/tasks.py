@@ -48,7 +48,7 @@ def run_manager_sync(_self, manager_pk: int, force_update: bool = False):
     """
     sm = SyncManager.objects.get(pk=manager_pk)
     sm.run_sync(force_update)
-    if sm.contacts.count() > MAX_CHARACTER_CONTACTS:
+    if sm.filtered_contacts().count() > MAX_CHARACTER_CONTACTS:
         raise RuntimeError(f"{sm}: Too many contacts")
 
     for character_pk in sm.synced_characters.values_list("pk", flat=True):
