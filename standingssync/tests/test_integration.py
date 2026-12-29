@@ -339,7 +339,7 @@ class TestUI(NoSocketsTestCase):
         # then
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertContains(response, alliance.alliance_name)
-        self.assertContains(response, "1 contacts")
+        self.assertContains(response, "(1 contact")
 
     def test_should_open_wars_page_w_sync_manager(self):
         # given

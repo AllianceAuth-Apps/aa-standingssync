@@ -248,7 +248,7 @@ def wars(request):
         "alliance": "Not configured",
         "wars": all_wars,
         "war_count": "?",
-        "active_wars_count": "?",
+        "active_wars_count": None,
         "State": EveWar.State,
     }
 

@@ -8,21 +8,16 @@
         <div class="card-body">
             <h5 class="card-title">{% translate 'Alliance for Sync' %}</h5>
             {% if alliance %}
-                <img class="ra-avatar rounded-circle" src="{{ alliance.logo_url }}">
+                <img class="ra-avatar rounded-circle" src="{{ alliance.logo_url }}" alt="">
                 &nbsp;&nbsp;
                 {{ alliance.alliance_name }}
-                &nbsp;
-                (
-                {% if STANDINGSSYNC_REPLACE_CONTACTS %}
-                    {{ alliance_contacts_count }} contacts
-                    {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-                        ,
-                    {% endif %}
+                {% if STANDINGSSYNC_REPLACE_CONTACTS and STANDINGSSYNC_ADD_WAR_TARGETS %}
+                    ({{ alliance_contacts_count }} contact{{ alliance_contacts_count|pluralize }}, {{ alliance_war_targets_count }} war target{{ alliance_war_targets_count|pluralize }})
+                {% elif STANDINGSSYNC_REPLACE_CONTACTS %}
+                    ({{ alliance_contacts_count }} contact{{ alliance_contacts_count|pluralize }})
+                {% elif STANDINGSSYNC_ADD_WAR_TARGETS %}
+                    ({{ alliance_war_targets_count }} war target{{ alliance_war_targets_count|pluralize }})
                 {% endif %}
-                {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-                    {{ alliance_war_targets_count }} war targets
-                {% endif %}
-                )
                 {% if overflow %}
                 <span class="text-danger"><i class="fas fa-exclamation-triangle"></i>
                     <strong>Sync offline: Too many contacts</strong>
@@ -57,7 +52,7 @@
                                 <tr>
                             {% endif %}
                                     <td class="text-nowrap">
-                                        <img src="{{ character.portrait_url }}" class="ra-avatar rounded-circle">
+                                        <img src="{{ character.portrait_url }}" alt="" class="ra-avatar rounded-circle">
                                         &nbsp;
                                         {{ character.name }}
                                     </td>
@@ -125,7 +120,7 @@
 
             <h4>War Targets</h4>
             {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-                <p>Adds current alliance war targets as personal contacts with -10 standing a personal contact to your synced characters. If the contact already exists it will be overwritten. War targets can be distinguished by having the war targets contact label.</p>
+                <p>Adds current alliance war targets as personal contacts with -10 standing to your synced characters. If the contact already exists it will be overwritten. War targets can be distinguished by having the war targets contact label.</p>
                 <p class="text-info">
                     <i class="fas fa-info-circle"></i>
                     Please make sure to create a contact label with the name "{{ war_targets_label_name }}" on all your synced characters.
