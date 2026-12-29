@@ -183,6 +183,41 @@ class TestSyncManager_RunSync(NoSocketsTestCase):
         # then
         self.assertTrue(got)
 
+    @patch(MODELS_PATH + ".EveEntity.objects.bulk_resolve_ids")
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    def test_should_save_contacts_on_next_sync_when_resolving_failed(
+        self, mock_bulk_resolve_ids, mock_esi_api
+    ):
+        # given
+        sm = SyncManagerFactory(user=self.user)
+        contact = EsiContactCharacterFactory()
+        mock_esi_api.fetch_alliance_contacts.return_value = {contact}
+        mock_bulk_resolve_ids.side_effect = [RuntimeError, 1]
+        with self.assertRaises(RuntimeError):
+            sm.run_sync()
+        # when
+        result = sm.run_sync()
+        # then
+        self.assertTrue(result)
+        self.assertSetEqual(extract(sm.contacts, "eve_entity_id"), {contact.contact_id})
+
+    @patch(MODELS_PATH + ".EveEntity.objects.bulk_resolve_ids")
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    def test_should_resolve_contacts_when_unchanged(
+        self, mock_bulk_resolve_ids, mock_esi_api
+    ):
+        # given
+        sm = SyncManagerFactory(user=self.user)
+        contact = EsiContactCharacterFactory()
+        mock_esi_api.fetch_alliance_contacts.return_value = {contact}
+        sm.run_sync()
+        mock_bulk_resolve_ids.reset_mock()
+        # when
+        result = sm.run_sync()
+        # then
+        self.assertFalse(result)
+        mock_bulk_resolve_ids.assert_called_once_with({contact.contact_id})
+
     def test_should_remove_obsolete_contacts_no_wt(self, mock_esi_api):
         # given
         sm = SyncManagerFactory(user=self.user)

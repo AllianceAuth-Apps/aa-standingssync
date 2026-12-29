@@ -188,9 +188,11 @@ class SyncManager(_SyncBaseModel):
 
         new_version_hash = contacts.version_hash()
 
+        # must run on every sync, so that a failed attempt is repeated
+        EveEntity.objects.bulk_resolve_ids(contacts.contact_ids())
+
         if force_update or new_version_hash != self.version_hash:
             self._save_new_contacts(contacts, war_target_ids, new_version_hash)
-            EveEntity.objects.bulk_resolve_ids(contacts.contact_ids())
             was_updated = True
         else:
             logger.info("%s: Alliance contacts are unchanged.", self)
