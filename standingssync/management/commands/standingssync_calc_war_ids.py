@@ -22,7 +22,7 @@ class Command(BaseCommand):  # noqa: D101
         parser.add_argument(
             "--disable-checks",
             action="store_true",
-            help="When enabled will check if local data is sufficient for calc",
+            help="Skip checking whether all wars are updated",
         )
 
     def handle(self, *args, **options):  # noqa: D102
