@@ -151,6 +151,22 @@ class TestEsiContact(NoSocketsTestCase):
                 self.assertEqual(got, EsiContact(eve_entity.id, expected, 5.0))
                 self.assertFalse(got.is_war_target)
 
+    def test_should_create_from_eve_contacts(self):
+        cases = [
+            (EveEntityAllianceFactory(), EsiContact.Category.ALLIANCE),
+            (EveEntityCharacterFactory(), EsiContact.Category.CHARACTER),
+            (EveEntityCorporationFactory(), EsiContact.Category.CORPORATION),
+            (EveEntityFactionFactory(), EsiContact.Category.FACTION),
+        ]
+        for eve_entity, category in cases:
+            with self.subTest(category=category):
+                # given
+                eve_contact = EveContactFactory(eve_entity=eve_entity, standing=5.0)
+                # when
+                got = EsiContact.from_eve_contact(eve_contact)
+                # then
+                self.assertEqual(got, EsiContact(eve_entity.id, category, 5.0))
+
     def test_should_create_from_eve_entities_as_war_target(self):
         # when
         got = EsiContact.from_eve_entity(

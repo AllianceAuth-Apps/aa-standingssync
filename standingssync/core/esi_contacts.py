@@ -139,16 +139,8 @@ class EsiContact:
     @classmethod
     def from_eve_contact(cls, eve_contact: Any, label_ids=None) -> "EsiContact":
         """Create new instance from an EveContact object."""
-        contact_type_map = {
-            EveEntity.CATEGORY_ALLIANCE: cls.Category.ALLIANCE,
-            EveEntity.CATEGORY_CHARACTER: cls.Category.CHARACTER,
-            EveEntity.CATEGORY_CORPORATION: cls.Category.CORPORATION,
-        }
-        return cls(
-            contact_id=eve_contact.eve_entity.id,
-            contact_type=contact_type_map[eve_contact.eve_entity.category],
-            standing=eve_contact.standing,
-            label_ids=label_ids if label_ids else frozenset(),
+        return cls.from_eve_entity(
+            eve_contact.eve_entity, standing=eve_contact.standing, label_ids=label_ids
         )
 
 
