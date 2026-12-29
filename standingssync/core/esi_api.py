@@ -19,8 +19,6 @@ logger = get_extension_logger(__name__)
 
 FETCH_WARS_MAX_ITEMS = 2000
 
-logger = get_extension_logger(__name__)
-
 
 def add_character_contacts(token: Token, contacts: Iterable[EsiContact]) -> None:
     """Add new contacts on ESI for a character."""
