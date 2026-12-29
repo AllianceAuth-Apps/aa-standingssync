@@ -8,21 +8,16 @@
         <div class="card-body">
             <h5 class="card-title">{% translate 'Alliance for Sync' %}</h5>
             {% if alliance %}
-                <img class="ra-avatar img-circle" src="{{ alliance.logo_url }}">
+                <img class="ra-avatar rounded-circle" src="{{ alliance.logo_url }}" alt="">
                 &nbsp;&nbsp;
                 {{ alliance.alliance_name }}
-                &nbsp;
-                (
-                {% if STANDINGSSYNC_REPLACE_CONTACTS %}
-                    {{ alliance_contacts_count }} contacts
-                    {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-                        ,
-                    {% endif %}
+                {% if STANDINGSSYNC_REPLACE_CONTACTS and STANDINGSSYNC_ADD_WAR_TARGETS %}
+                    ({{ alliance_contacts_count }} contact{{ alliance_contacts_count|pluralize }}, {{ alliance_war_targets_count }} war target{{ alliance_war_targets_count|pluralize }})
+                {% elif STANDINGSSYNC_REPLACE_CONTACTS %}
+                    ({{ alliance_contacts_count }} contact{{ alliance_contacts_count|pluralize }})
+                {% elif STANDINGSSYNC_ADD_WAR_TARGETS %}
+                    ({{ alliance_war_targets_count }} war target{{ alliance_war_targets_count|pluralize }})
                 {% endif %}
-                {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-                    {{ alliance_war_targets_count }} war targets
-                {% endif %}
-                )
                 {% if overflow %}
                 <span class="text-danger"><i class="fas fa-exclamation-triangle"></i>
                     <strong>Sync offline: Too many contacts</strong>
@@ -52,12 +47,12 @@
                     <tbody>
                         {% for character in synced_characters|dictsort:"name" %}
                             {% if character.errors %}
-                                <tr class="danger">
+                                <tr class="character-has-errors">
                             {% else %}
                                 <tr>
                             {% endif %}
-                                    <td>
-                                        <img src="{{ character.portrait_url }}" class="ra-avatar img-circle">
+                                    <td class="text-nowrap">
+                                        <img src="{{ character.portrait_url }}" alt="" class="ra-avatar rounded-circle">
                                         &nbsp;
                                         {{ character.name }}
                                     </td>
@@ -77,8 +72,10 @@
                                     <td>
                                         <a  class="btn btn-danger"
                                             href="{% url 'standingssync:remove_character' character.pk %}"
-                                            role="button">
-                                            <i class="far fa-trash-alt"></i>
+                                            role="button"
+                                            title="{% translate 'Remove character from sync' %}"
+                                            aria-label="{% translate 'Remove character from sync' %}">
+                                            <i class="far fa-trash-alt" aria-hidden="true"></i>
                                         </a>
                                     </td>
                                 </tr>
@@ -103,33 +100,35 @@
         </button>
     {% endif %}
 
-    <div class="bs-callout bs-callout-warning">
-        <h3>Read Me First</h3>
-        <p>Once activated this app will automatically update the personal contacts of your synced characters. Note that you can only sync out-of-alliance alts.</p>
+    <div class="card border-warning mt-4">
+        <div class="card-body">
+            <h3>Read Me First</h3>
+            <p>Once activated this app will automatically update the personal contacts of your synced characters. Note that you can only sync out-of-alliance alts.</p>
 
-        <h4>Alliance Contacts</h4>
-        {% if STANDINGSSYNC_REPLACE_CONTACTS %}
-            <p>
-                All personal contacts will be replaced with alliance contacts allowing you to see alliance standings on your synced characters.
-            </p>
-            <p class="text-warning">
-                <i class="fas fa-exclamation-triangle"></i>
-                You will loose all personal contacts on your synced characters.
-            </p>
-        {% else %}
-            <p class="text-secondary">Feature disabled</p>
-        {% endif %}
+            <h4>Alliance Contacts</h4>
+            {% if STANDINGSSYNC_REPLACE_CONTACTS %}
+                <p>
+                    All personal contacts will be replaced with alliance contacts allowing you to see alliance standings on your synced characters.
+                </p>
+                <p class="text-warning">
+                    <i class="fas fa-exclamation-triangle"></i>
+                    You will lose all personal contacts on your synced characters.
+                </p>
+            {% else %}
+                <p class="text-secondary">Feature disabled</p>
+            {% endif %}
 
-        <h4>War Targets</h4>
-        {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-            <p>Adds current alliance war targets as personal contacts with -10 standing a personal contact to your synced characters. If the contact already exists it will be overwritten. War targets can be distinguished by having the war targets contact label.</p>
-            <p class="text-info">
-                <i class="fas fa-info-circle"></i>
-                Please make sure to create a contact label with the name "{{ war_targets_label_name }}" on all your synced characters.
-            </p>
-        {% else %}
-            <p class="text-secondary">Feature disabled</p>
-        {% endif %}
+            <h4>War Targets</h4>
+            {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
+                <p>Adds current alliance war targets as personal contacts with -10 standing to your synced characters. If the contact already exists it will be overwritten. War targets can be distinguished by having the war targets contact label.</p>
+                <p class="text-info">
+                    <i class="fas fa-info-circle"></i>
+                    Please make sure to create a contact label with the name "{{ war_targets_label_name }}" on all your synced characters.
+                </p>
+            {% else %}
+                <p class="text-secondary">Feature disabled</p>
+            {% endif %}
+        </div>
     </div>
 
 {% endblock %}

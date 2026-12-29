@@ -18,7 +18,7 @@ class StandingsSyncMenuItem(MenuItemHook):
             _(__title__),
             "fas fa-sync-alt",
             "standingssync:characters",
-            navactive=["standingssync:characters"],
+            navactive=["standingssync:"],
         )
 
     def render(self, request):  # noqa: D102

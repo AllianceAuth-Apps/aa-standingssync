@@ -5,6 +5,7 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required, permission_required
 from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.translation import gettext_lazy as _
 from esi.decorators import token_required
 from esi.models import Token
 
@@ -12,7 +13,7 @@ from allianceauth.authentication.models import CharacterOwnership
 from allianceauth.eveonline.models import EveAllianceInfo, EveCharacter
 from allianceauth.services.hooks import get_extension_logger
 
-from standingssync import __title__, tasks
+from standingssync import tasks
 from standingssync.app_settings import (
     STANDINGSSYNC_ADD_WAR_TARGETS,
     STANDINGSSYNC_CHAR_MIN_STANDING,
@@ -30,8 +31,6 @@ MY_DATETIME_FORMAT = "Y-M-d H:i"
 def common_context(ctx: dict) -> dict:
     """Return common context used by several views."""
     result = {
-        "app_title": __title__,
-        "page_title": "PLACEHOLDER",
         "DATEFORMAT": MY_DATETIME_FORMAT,
         "STANDINGSSYNC_ADD_WAR_TARGETS": STANDINGSSYNC_ADD_WAR_TARGETS,
         "STANDINGSSYNC_REPLACE_CONTACTS": STANDINGSSYNC_REPLACE_CONTACTS,
@@ -107,7 +106,7 @@ def characters(request):
     total_contacts = (alliance_contacts_count or 0) + (alliance_war_targets_count or 0)
 
     context = {
-        "page_title": "My Characters",
+        "page_title": _("My Characters"),
         "synced_characters": synced_characters,
         "alliance": alliance,
         "has_synced_chars": len(synced_characters) > 0,
@@ -245,11 +244,11 @@ def wars(request):
             )
 
     context = {
-        "page_title": "Current Wars",
+        "page_title": _("Current Wars"),
         "alliance": "Not configured",
         "wars": all_wars,
         "war_count": "?",
-        "active_wars_count": "?",
+        "active_wars_count": None,
         "State": EveWar.State,
     }
 

@@ -3,9 +3,9 @@
 {% load static %}
 {% load navactive %}
 
-{% block header_nav_brand %}{% translate app_title %}{% endblock %}
+{% block header_nav_brand %}{% translate 'Standings Sync' %}{% endblock %}
 
-{% block page_title %}{% translate app_title %}{% endblock %}
+{% block page_title %}{{ page_title }} - {% translate 'Standings Sync' %}{% endblock %}
 
 {% block header_nav_collapse_left %}
 
@@ -28,7 +28,7 @@
 {% block header_nav_collapse_right %}
     {% if perms.standingssync.add_syncmanager %}
         <li class="nav-item">
-            <a class="btn btn-success me-2" href="{% url 'standingssync:add_alliance_manager' %}">
+            <a class="btn btn-outline-light me-2" href="{% url 'standingssync:add_alliance_manager' %}">
                 <i class="fa-solid fa-plus"></i>&nbsp;Set Alliance Character
             </a>
         </li>
@@ -42,7 +42,8 @@
 {% endblock %}
 
 {% block content %}
-    <h2>{{ page_title }}</h2>
+    {% include "framework/header/page-header.html" with title=page_title %}
+
     {% block details %}{% endblock %}
 {% endblock %}
 

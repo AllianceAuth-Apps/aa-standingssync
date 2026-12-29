@@ -69,6 +69,23 @@ class TestMainScreen(TestCase):
         response = views.characters(request)
         self.assertEqual(response.status_code, HTTPStatus.FOUND)
 
+    def test_should_show_page_title_in_header_and_browser_tab(self):
+        cases = [
+            ("standingssync:characters", "My Characters"),
+            ("standingssync:wars", "Current Wars"),
+        ]
+        self.client.force_login(self.user_normal)
+        for url_name, title in cases:
+            with self.subTest(url_name=url_name):
+                # when
+                response = self.client.get(reverse(url_name))
+                # then
+                self.assertContains(response, f"<title>{title} - Standings Sync")
+                self.assertInHTML(
+                    f'<h1 class="page-header text-center">{title}</h1>',
+                    response.content.decode(),
+                )
+
     @patch(MODULE_PATH + ".messages")
     def test_user_can_remove_sync_char(self, mock_messages):
         request = self.factory.get(
