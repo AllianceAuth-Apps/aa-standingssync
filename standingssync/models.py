@@ -188,9 +188,6 @@ class SyncManager(_SyncBaseModel):
 
         new_version_hash = contacts.version_hash()
 
-        # must run on every sync, so that a failed attempt is repeated
-        EveEntity.objects.bulk_resolve_ids(contacts.contact_ids())
-
         if force_update or new_version_hash != self.version_hash:
             self._save_new_contacts(contacts, war_target_ids, new_version_hash)
             was_updated = True
@@ -251,10 +248,13 @@ class SyncManager(_SyncBaseModel):
         self.contacts.all().delete()
         contacts = []
         for contact in current_contacts.contacts():
-            eve_entity, _ = EveEntity.objects.get_or_create(id=contact.contact_id)
+            category = contact.contact_type.value
+            eve_entity, _ = EveEntity.objects.get_or_create(
+                id=contact.contact_id, defaults={"category": category}
+            )
             if not eve_entity.category:
-                # fallback for entities that could not be resolved
-                eve_entity.category = contact.contact_type.value
+                # entity was created earlier, but could not be resolved
+                eve_entity.category = category
                 eve_entity.save(update_fields=["category"])
 
             contacts.append(

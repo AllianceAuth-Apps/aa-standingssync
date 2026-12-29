@@ -7,6 +7,7 @@ from django.test import TestCase, override_settings
 from django.utils.timezone import now
 from esi.exceptions import ESIBucketLimitException
 from esi.rate_limiting import ESIRateLimitBucket
+from eveuniverse.tests.testdata.factories_2 import EveEntityCharacterFactory
 
 from app_utils.testing import NoSocketsTestCase
 
@@ -175,6 +176,50 @@ class TestManagerSync(TestCase):
 
         # then
         self.assertTrue(mock_run_character_sync.apply_async.called)
+
+    @patch(TASKS_PATH + ".update_unresolved_eve_entities")
+    @patch(MODELS_PATH + ".SyncManager.run_sync")
+    def test_should_resolve_names_when_missing(
+        self, mock_run_sync, mock_update_unresolved, mock_run_character_sync
+    ):
+        # given
+        sm = SyncManagerFactory(user=self.user_manager)
+        EveContactFactory(manager=sm, eve_entity=EveEntityCharacterFactory(name=""))
+        # when
+        tasks.run_manager_sync(sm.pk)
+        # then
+        self.assertTrue(mock_update_unresolved.apply_async.called)
+
+    @patch(TASKS_PATH + ".MAX_CHARACTER_CONTACTS", 0)
+    @patch(TASKS_PATH + ".update_unresolved_eve_entities")
+    @patch(MODELS_PATH + ".SyncManager.run_sync")
+    def test_should_resolve_names_when_too_many_contacts(
+        self, mock_run_sync, mock_update_unresolved, mock_run_character_sync
+    ):
+        # given
+        sm = SyncManagerFactory(user=self.user_manager)
+        EveContactFactory(manager=sm, eve_entity=EveEntityCharacterFactory(name=""))
+        # when
+        with self.assertRaises(RuntimeError):
+            tasks.run_manager_sync(sm.pk)
+        # then
+        self.assertTrue(mock_update_unresolved.apply_async.called)
+
+    @patch(TASKS_PATH + ".update_unresolved_eve_entities")
+    @patch(MODELS_PATH + ".SyncManager.run_sync")
+    def test_should_not_resolve_names_when_none_missing(
+        self, mock_run_sync, mock_update_unresolved, mock_run_character_sync
+    ):
+        # given
+        sm = SyncManagerFactory(user=self.user_manager)
+        EveContactFactory(manager=sm)
+        EveContactFactory(
+            eve_entity=EveEntityCharacterFactory(name="")
+        )  # other manager
+        # when
+        tasks.run_manager_sync(sm.pk)
+        # then
+        self.assertFalse(mock_update_unresolved.apply_async.called)
 
 
 @override_settings(CELERY_ALWAYS_EAGER=True, CELERY_EAGER_PROPAGATES_EXCEPTIONS=True)
