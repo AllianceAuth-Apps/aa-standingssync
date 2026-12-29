@@ -23,7 +23,7 @@ jobs:
     strategy:
       matrix:
         django-version: ["52"]
-        python-version: ["10", "11", "12"]
+        python-version: ["10", "11", "12", "13", "14"]
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
