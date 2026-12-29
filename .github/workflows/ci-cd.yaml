@@ -22,8 +22,8 @@ jobs:
     needs: [pre-commit]
     strategy:
       matrix:
-        django-version: ["42", "52"]
-        python-version: ["10", "11", "12"]
+        django-version: ["52"]
+        python-version: ["10", "11", "12", "13", "14"]
     steps:
       - name: Checkout code
         uses: actions/checkout@v6

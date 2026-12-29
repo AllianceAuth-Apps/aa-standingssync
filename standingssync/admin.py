@@ -2,7 +2,8 @@
 
 from django.contrib import admin
 from django.db.models import Prefetch
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
+from django.utils.safestring import mark_safe
 from eveuniverse.models import EveEntity
 
 from standingssync import tasks
@@ -300,10 +301,10 @@ class SyncManagerAdmin(admin.ModelAdmin):
         for n in names:
             value = getattr(obj, n)
             name_display = n.replace("_", " ")
-            value_display = "<b>enabled</b>" if value else "disabled"
-            parts.append(f"{name_display}: {value_display}")
+            value_display = format_html("<b>{}</b>", "enabled") if value else "disabled"
+            parts.append((name_display, value_display))
 
-        return format_html("<br>".join(parts))
+        return format_html_join(mark_safe("<br>"), "{}: {}", parts)
 
     @admin.display(description="Characters")
     def _characters_count(self, obj):
