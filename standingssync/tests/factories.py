@@ -47,6 +47,7 @@ class EveWarFactory(
 ):
     class Meta:
         model = EveWar
+        skip_postgeneration_save = True
 
     class Params:
         is_finished = factory.Trait(finished=now())
@@ -104,6 +105,7 @@ class SyncManagerFactory(
 ):
     class Meta:
         model = SyncManager
+        skip_postgeneration_save = True
 
     class Params:
         user = factory.SubFactory(UserMainManagerFactory)
@@ -135,6 +137,7 @@ class SyncedCharacterFactory(
 ):
     class Meta:
         model = SyncedCharacter
+        skip_postgeneration_save = True
 
     class Params:
         user = None
