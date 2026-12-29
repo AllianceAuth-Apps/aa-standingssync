@@ -388,7 +388,12 @@ class EsiContactsContainer:
                 del characters[character_id]
                 continue
 
-            if compress_contacts and alliance and alliance.standing == obj.standing:
+            if (
+                compress_contacts
+                and not corporation  # would override the alliance
+                and alliance
+                and alliance.standing == obj.standing
+            ):
                 del characters[character_id]
                 continue
 
