@@ -160,10 +160,15 @@ def add_alliance_manager(request, token: Token):
 @token_required(scopes=SyncedCharacter.get_esi_scopes())  # type: ignore
 def add_character(request, token: Token):
     """add character to receive alliance contacts"""
-    alliance = get_object_or_404(
-        EveAllianceInfo, alliance_id=request.user.profile.main_character.alliance_id
-    )
-    sync_manager = get_object_or_404(SyncManager, alliance=alliance)
+    sync_manager = SyncManager.objects.fetch_for_user(request.user)
+    if not sync_manager:
+        messages.warning(
+            request,
+            "Can not add a character, because sync is not configured "
+            "for the alliance of your main character.",
+        )
+        return redirect("standingssync:characters")
+
     token_char = get_object_or_404(EveCharacter, character_id=token.character_id)
     if token_char.alliance_id == sync_manager.alliance.alliance_id:
         messages.warning(

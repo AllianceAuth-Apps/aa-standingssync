@@ -264,6 +264,42 @@ class TestAddSyncChar(NoSocketsTestCase):
             .exists()
         )
 
+    def test_should_show_warning_when_user_has_no_main(
+        self, mock_messages, mock_run_character_sync
+    ):
+        # given
+        user = UserMainDefaultFactory()
+        character = user.profile.main_character
+        user.profile.main_character = None
+        user.profile.save()
+
+        # when
+        response = self.make_request(user, character)
+
+        # then
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        self.assertEqual(response.url, reverse("standingssync:characters"))
+        self.assertTrue(mock_messages.warning.called)
+        self.assertFalse(SyncedCharacter.objects.exists())
+
+    def test_should_show_warning_when_alliance_has_no_sync_manager(
+        self, mock_messages, mock_run_character_sync
+    ):
+        # given
+        main = EveCharacterFactory(corporation__alliance=EveAllianceInfoFactory())
+        user = UserMainDefaultFactory(main_character__character=main)
+        alt_character = EveCharacterFactory()
+        add_character_to_user(user, alt_character)
+
+        # when
+        response = self.make_request(user, alt_character)
+
+        # then
+        self.assertEqual(response.status_code, HTTPStatus.FOUND)
+        self.assertEqual(response.url, reverse("standingssync:characters"))
+        self.assertTrue(mock_messages.warning.called)
+        self.assertFalse(SyncedCharacter.objects.exists())
+
 
 @patch(MODULE_PATH + ".tasks")
 @patch(MODULE_PATH + ".messages")
