@@ -13,77 +13,19 @@
     width: 100% !important;
 }
 
-/* Bootstrap callouts */
-
-.bs-callout {
-    padding: 20px;
-    margin: 20px 0;
-    border: 1px solid #eee;
-    border-left-width: 5px;
-    border-radius: 3px;
+/* sync errors: colored stripe on the left edge of the row.
+Drawn inside the cell, because a border would sit outside
+the inset box-shadow Bootstrap uses for striping and hover. */
+#tab_standingssync>tbody>tr.character-has-errors>td:first-child {
+    position: relative;
 }
 
-.bs-callout h3 {
-    margin-top: 0;
-    margin-bottom: 5px;
-}
-
-.bs-callout p:last-child {
-    margin-bottom: 0;
-}
-
-.bs-callout code {
-    border-radius: 3px;
-}
-
-.bs-callout+.bs-callout {
-    margin-top: -5px;
-}
-
-.bs-callout-default {
-    border-left-color: #777;
-}
-
-.bs-callout-default h3 {
-    color: #777;
-}
-
-.bs-callout-primary {
-    border-left-color: #428bca;
-}
-
-.bs-callout-primary h3 {
-    color: #428bca;
-}
-
-.bs-callout-success {
-    border-left-color: #5cb85c;
-}
-
-.bs-callout-success h3 {
-    color: #5cb85c;
-}
-
-.bs-callout-danger {
-    border-left-color: #d9534f;
-}
-
-.bs-callout-danger h3 {
-    color: #d9534f;
-}
-
-.bs-callout-warning {
-    border-left-color: #f0ad4e;
-}
-
-.bs-callout-warning h3 {
-    color: #f0ad4e;
-}
-
-.bs-callout-info {
-    border-left-color: #5bc0de;
-}
-
-.bs-callout-info h3 {
-    color: #5bc0de;
+#tab_standingssync>tbody>tr.character-has-errors>td:first-child::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 4px;
+    background-color: var(--bs-danger);
 }
