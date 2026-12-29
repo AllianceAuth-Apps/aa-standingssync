@@ -1,6 +1,6 @@
 import datetime as dt
 from http import HTTPStatus
-from typing import List, NamedTuple, Set
+from typing import NamedTuple
 from unittest.mock import patch
 
 import pook
@@ -103,7 +103,7 @@ class TestSyncManager(NoSocketsTestCase):
             self.assertFalse(sync_manager.is_sync_fresh)
 
 
-def war_target_contact_ids(sync_manager: SyncManager) -> Set[int]:
+def war_target_contact_ids(sync_manager: SyncManager) -> set[int]:
     query = sync_manager.contacts.filter(is_war_target=True).values_list(
         "eve_entity_id", flat=True
     )
@@ -416,8 +416,7 @@ class TestSyncManager_RunSync(NoSocketsTestCase):
         ]
 
         # when
-        for i, tc in enumerate(cases, start=1):
-            # with self.subTest(i=i):
+        for tc in cases:
             with (
                 patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", tc.add_wt),
                 patch(MODELS_PATH + ".EsiContactsContainer.prune") as mock_prune,
@@ -493,7 +492,7 @@ class TestSyncManager_RunSync_Filters(NoSocketsTestCase):
             exclude_character_contacts: bool
             exclude_positive_standings: bool
             exclude_negative_standings: bool
-            want: List[EsiContact]
+            want: list[EsiContact]
 
         cases = [
             Case(

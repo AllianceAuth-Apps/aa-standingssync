@@ -1,16 +1,18 @@
+"""Command for calculating the war ID settings."""
+
 from django.core.management.base import BaseCommand, CommandError
 from django.db.models import QuerySet
 
 from standingssync.models import EveWar
 
 
-class Command(BaseCommand):
+class Command(BaseCommand):  # noqa: D101
     help = (
         "Calculates the minimum and special war IDs "
         "to reduce how many wars need to be fetched from ESI."
     )
 
-    def add_arguments(self, parser):
+    def add_arguments(self, parser):  # noqa: D102
         parser.add_argument(
             "--max-special-ids",
             default=20,
@@ -23,7 +25,7 @@ class Command(BaseCommand):
             help="When enabled will check if local data is sufficient for calc",
         )
 
-    def handle(self, *args, **options):
+    def handle(self, *args, **options):  # noqa: D102
         wars: QuerySet[EveWar] = EveWar.objects.non_empty()
         total_wars = wars.count()
         if not options["disable_checks"]:

@@ -42,7 +42,7 @@ def common_context(ctx: dict) -> dict:
 
 @login_required
 @permission_required("standingssync.add_syncedcharacter")
-def index(request):
+def index(request):  # noqa: ARG001
     """Render index page."""
     return redirect("standingssync:characters")
 
@@ -230,7 +230,7 @@ def wars(request):
             .order_by("-started")
         )
         for war in query:
-            allies = sorted(list(war.allies_sorted), key=lambda o: o.name)
+            allies = sorted(war.allies_sorted, key=lambda o: o.name)
             all_wars.append(
                 {
                     "declared": war.declared,

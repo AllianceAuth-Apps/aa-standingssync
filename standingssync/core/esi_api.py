@@ -1,7 +1,7 @@
 """Wrapper for handling all access to the ESI API."""
 
 from collections import defaultdict
-from typing import Callable, Dict, FrozenSet, Iterable, Optional, Set
+from collections.abc import Callable, Iterable
 
 from esi.models import Token
 
@@ -47,7 +47,7 @@ def delete_character_contacts(token: Token, contacts: Iterable[EsiContact]):
     logger.info("%s: Deleted %d contacts", token.character_name, len(contact_ids))
 
 
-def fetch_alliance_contacts(alliance_id: int, token: Token) -> Set[EsiContact]:
+def fetch_alliance_contacts(alliance_id: int, token: Token) -> set[EsiContact]:
     """Fetch alliance contacts from ESI."""
     contacts_raw = esi.client.Contacts.GetAlliancesAllianceIdContacts(
         token=token, alliance_id=alliance_id
@@ -65,7 +65,7 @@ def fetch_alliance_contacts(alliance_id: int, token: Token) -> Set[EsiContact]:
     return set(contacts.values())
 
 
-def fetch_character_contacts(token: Token) -> Set[EsiContact]:
+def fetch_character_contacts(token: Token) -> set[EsiContact]:
     """Fetch character contacts from ESI."""
     character_contacts_raw = esi.client.Contacts.GetCharactersCharacterIdContacts(
         token=token, character_id=token.character_id
@@ -82,7 +82,7 @@ def fetch_character_contacts(token: Token) -> Set[EsiContact]:
     return character_contacts
 
 
-def fetch_character_contact_labels(token: Token) -> Set[EsiContactLabel]:
+def fetch_character_contact_labels(token: Token) -> set[EsiContactLabel]:
     """Fetch contact labels for character from ESI."""
     labels_raw = esi.client.Contacts.GetCharactersCharacterIdContactsLabels(
         character_id=token.character_id, token=token
@@ -116,14 +116,14 @@ def _update_character_contacts(
 
 def _update_character_contacts_esi(
     token: Token,
-    contacts_by_standing: Dict[float, Iterable[int]],
+    contacts_by_standing: dict[float, Iterable[int]],
     esi_method: Callable,
-    label_ids: Optional[list] = None,
+    label_ids: list | None = None,
 ) -> None:
     """Add new or update existing character contacts on ESI."""
     max_items = 100
-    for standing in contacts_by_standing:
-        contact_ids = sorted(list(contacts_by_standing[standing]))
+    for standing, ids in contacts_by_standing.items():
+        contact_ids = sorted(ids)
         for contact_ids_chunk in chunks(contact_ids, max_items):
             params = {
                 "token": token,
@@ -132,13 +132,13 @@ def _update_character_contacts_esi(
                 "standing": standing,
             }
             if label_ids is not None:
-                params["label_ids"] = sorted(list(label_ids))
+                params["label_ids"] = sorted(label_ids)
             esi_method(**params).result(use_etag=False)
 
 
 def _group_for_esi_update(
     contacts: Iterable["EsiContact"],
-) -> Dict[FrozenSet, Dict[float, Iterable[int]]]:
+) -> dict[frozenset, dict[float, Iterable[int]]]:
     """Group contacts for ESI update."""
     contacts_grouped = {}
     for contact in contacts:
@@ -148,7 +148,7 @@ def _group_for_esi_update(
     return contacts_grouped
 
 
-def fetch_war_ids(min_war_id: int = 0) -> Set[int]:
+def fetch_war_ids(min_war_id: int = 0) -> set[int]:
     """Fetch IDs for new and unfinished wars from ESI.
 
     Will ignore older wars which are known to be already finished.

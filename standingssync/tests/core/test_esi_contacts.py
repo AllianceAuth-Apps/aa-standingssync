@@ -62,10 +62,10 @@ class TestEsiContact(NoSocketsTestCase):
             ("alliance", EsiContact.Category.ALLIANCE),
             ("faction", EsiContact.Category.FACTION),
         ]
-        for input, expected in params:
-            with self.subTest(input=input):
+        for value, expected in params:
+            with self.subTest(input=value):
                 # when
-                obj = EsiContact(1001, input, 5.0)
+                obj = EsiContact(1001, value, 5.0)
                 # then
                 self.assertEqual(obj.contact_id, 1001)
                 self.assertEqual(obj.contact_type, expected)

@@ -78,9 +78,9 @@ Add these lines add to bottom of your settings file:
 
 ```python
 # settings for standingssync
-CELERYBEAT_SCHEDULE['standingssync.run_regular_sync'] = {
-    'task': 'standingssync.tasks.run_regular_sync',
-    'schedule': 7200
+CELERYBEAT_SCHEDULE["standingssync.run_regular_sync"] = {
+    "task": "standingssync.tasks.run_regular_sync",
+    "schedule": 7200,
 }
 ```
 

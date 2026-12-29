@@ -2,10 +2,11 @@
 
 import hashlib
 import json
+from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import dataclass, field, fields
 from enum import Enum
-from typing import Any, Dict, FrozenSet, Iterable, List, Optional, Set, Tuple
+from typing import Any
 
 from eveuniverse.models import EveEntity
 
@@ -66,7 +67,7 @@ class EsiContact:
     contact_id: int
     contact_type: Category
     standing: float
-    label_ids: FrozenSet[int] = field(default_factory=frozenset)
+    label_ids: frozenset[int] = field(default_factory=frozenset)
     is_war_target: bool = False
 
     def __post_init__(self):
@@ -93,7 +94,7 @@ class EsiContact:
             "is_war_target": self.is_war_target,
         }
         if self.label_ids:
-            obj["label_ids"] = sorted(list(self.label_ids))
+            obj["label_ids"] = sorted(self.label_ids)
         return obj
 
     @classmethod
@@ -113,7 +114,7 @@ class EsiContact:
         cls,
         eve_entity: EveEntity,
         standing: float,
-        label_ids: Optional[Iterable[int]] = None,
+        label_ids: Iterable[int] | None = None,
         is_war_target: bool = False,
     ) -> "EsiContact":
         """Create new instance from an EveEntity object."""
@@ -152,43 +153,42 @@ class EsiContact:
 
 
 @dataclass
-class _character:
+class _character:  # noqa: N801
     id: int
     corporation_id: int
     standing: float
-    alliance_id: Optional[int] = None
+    alliance_id: int | None = None
 
 
 @dataclass
-class _corporation:
+class _corporation:  # noqa: N801
     id: int
     standing: float
-    alliance_id: Optional[int] = None
-    faction_id: Optional[int] = None
+    alliance_id: int | None = None
+    faction_id: int | None = None
     is_war_target: bool = False
 
 
 @dataclass
-class _alliance:
+class _alliance:  # noqa: N801
     id: int
     standing: float
     is_war_target: bool = False
 
 
-# pylint: disable = too-many-public-methods
-@dataclass
+@dataclass  # noqa: PLR0904
 class EsiContactsContainer:
     """Container of ESI contacts with their labels."""
 
-    _contacts: Dict[int, EsiContact] = field(
+    _contacts: dict[int, EsiContact] = field(
         default_factory=dict, init=False, repr=False
     )
-    _labels: Dict[int, EsiContactLabel] = field(
+    _labels: dict[int, EsiContactLabel] = field(
         default_factory=dict, init=False, repr=False
     )
 
     def add_eve_contacts(
-        self, contacts: Iterable[object], label_ids: Optional[List[int]] = None
+        self, contacts: Iterable[object], label_ids: list[int] | None = None
     ):
         """Add eve contacts to this container."""
         for contact in contacts:
@@ -225,19 +225,18 @@ class EsiContactsContainer:
         except KeyError:
             raise ValueError(f"Contact with ID {contact_id} not found.") from None
 
-    def contact_ids(self) -> Set[int]:
+    def contact_ids(self) -> set[int]:
         """Return all contact IDs"""
         result = set(self._contacts)
         return result
 
-    def contacts(self) -> Set[EsiContact]:
+    def contacts(self) -> set[EsiContact]:
         """Fetch all contacts."""
         return set(self._contacts.values())
 
-    # pylint: disable = protected-access
     def contacts_difference(
         self, other: "EsiContactsContainer"
-    ) -> Tuple[Set[EsiContact], Set[EsiContact], Set[EsiContact]]:
+    ) -> tuple[set[EsiContact], set[EsiContact], set[EsiContact]]:
         """Identify which contacts have been added, removed or changed."""
         current_contact_ids = set(self._contacts.keys())
         other_contact_ids = set(other._contacts.keys())
@@ -255,14 +254,14 @@ class EsiContactsContainer:
         changed = added_and_changed - added
         return added, removed, changed
 
-    def contacts_to_esi_dicts(self) -> List[dict]:
+    def contacts_to_esi_dicts(self) -> list[dict]:
         """Convert contacts into a stable dictionary."""
         return [
             obj.to_esi_dict()
             for obj in sorted(self._contacts.values(), key=lambda o: o.contact_id)
         ]
 
-    def labels_to_esi_dicts(self) -> List[dict]:
+    def labels_to_esi_dicts(self) -> list[dict]:
         """Convert labels into a stable dictionary."""
         return [
             obj.to_esi_dict()
@@ -279,11 +278,13 @@ class EsiContactsContainer:
         except KeyError:
             raise ValueError(f"Label with ID {label_id} not found.") from None
 
-    def labels(self) -> Set[EsiContactLabel]:
+    def labels(self) -> set[EsiContactLabel]:
         """Fetch all labels."""
         return set(self._labels.values())
 
-    def prune(self, unmask_war_targets=True, compress_contacts=False) -> int:
+    def prune(  # noqa: PLR0912
+        self, unmask_war_targets=True, compress_contacts=False
+    ) -> int:
         """Prune contacts.
 
         When unmask_war_targets is True, prune will remove contacts shadowing
@@ -334,11 +335,11 @@ class EsiContactsContainer:
                 characters[x.character_id].alliance_id = x.alliance_id
 
         # add corporation affiliations
-        for corporation_id in corporations.keys():
+        for corporation_id, corporation in corporations.items():
             info = esi.client.Corporation.GetCorporationsCorporationId(
                 corporation_id=corporation_id
             ).result(use_etag=False)
-            corporations[corporation_id].alliance_id = info.alliance_id
+            corporation.alliance_id = info.alliance_id
 
         # remove alliances
         if compress_contacts:
@@ -350,12 +351,7 @@ class EsiContactsContainer:
         # remove corporations
         for corporation_id in list(corporations.keys()):
             obj = corporations[corporation_id]
-            alliance = None
-            if obj.alliance_id:
-                try:
-                    alliance = alliances[obj.alliance_id]
-                except KeyError:
-                    pass
+            alliance = alliances.get(obj.alliance_id) if obj.alliance_id else None
 
             if unmask_war_targets and alliance and alliance.is_war_target:
                 del corporations[corporation_id]
@@ -389,12 +385,7 @@ class EsiContactsContainer:
                 del characters[character_id]
                 continue
 
-            alliance = None
-            if obj.alliance_id:
-                try:
-                    alliance = alliances[obj.alliance_id]
-                except KeyError:
-                    pass
+            alliance = alliances.get(obj.alliance_id) if obj.alliance_id else None
 
             if unmask_war_targets and alliance and alliance.is_war_target:
                 del characters[character_id]
@@ -463,15 +454,17 @@ class EsiContactsContainer:
     def version_hash(self) -> str:
         """Calculate hash for current contacts & label in order to identify changes."""
         data = self.to_dict()
-        return hashlib.md5(json.dumps(data).encode("utf-8")).hexdigest()
+        return hashlib.md5(
+            json.dumps(data).encode("utf-8"), usedforsecurity=False
+        ).hexdigest()
 
-    def war_targets(self) -> Set[EsiContact]:
+    def war_targets(self) -> set[EsiContact]:
         """Fetch contacts that are war targets."""
         war_target_id = self.war_target_label_id()
         contacts = {obj for obj in self.contacts() if war_target_id in obj.label_ids}
         return contacts
 
-    def war_target_label_id(self) -> Optional[int]:
+    def war_target_label_id(self) -> int | None:
         """Fetch the ID of the configured war target label."""
         for label in self._labels.values():
             if label.name.lower() == STANDINGSSYNC_WAR_TARGETS_LABEL_NAME.lower():
@@ -481,8 +474,8 @@ class EsiContactsContainer:
     @classmethod
     def from_esi_contacts(
         cls,
-        contacts: Optional[Iterable[EsiContact]] = None,
-        labels: Optional[Iterable[EsiContactLabel]] = None,
+        contacts: Iterable[EsiContact] | None = None,
+        labels: Iterable[EsiContactLabel] | None = None,
     ) -> "EsiContactsContainer":
         """Create new object from Esi contacts."""
         obj = cls()
@@ -497,8 +490,8 @@ class EsiContactsContainer:
     @classmethod
     def from_esi_dicts(
         cls,
-        contacts: Optional[Iterable[dict]] = None,
-        labels: Optional[Iterable[dict]] = None,
+        contacts: Iterable[dict] | None = None,
+        labels: Iterable[dict] | None = None,
     ) -> "EsiContactsContainer":
         """Create new object from ESI contacts and labels."""
         obj = cls()

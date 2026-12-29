@@ -125,7 +125,8 @@ class SyncManagerFactory(
         if not create:
             return
         EveEntityAllianceFactory(
-            id=self.alliance.alliance_id, name=self.alliance.alliance_name  # type: ignore
+            id=self.alliance.alliance_id,  # type: ignore
+            name=self.alliance.alliance_name,  # type: ignore
         )
 
 

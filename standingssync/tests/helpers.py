@@ -1,7 +1,7 @@
 """Utility functions and classes for tests"""
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Iterable, Set
 from unittest.mock import MagicMock
 
 from django.core.cache import cache
@@ -23,10 +23,10 @@ class EsiCharacterContactsStub:
     _character_id: int
     _contacts: EsiContactsContainer = None
 
-    def contacts(self) -> Set[EsiContact]:
+    def contacts(self) -> set[EsiContact]:
         return self._contacts.contacts()
 
-    def contact_ids(self) -> Set[int]:
+    def contact_ids(self) -> set[int]:
         return {contact.contact_id for contact in self._contacts.contacts()}
 
     def _setup_esi_mock(self, mock_esi_api: MagicMock):
@@ -51,8 +51,8 @@ class EsiCharacterContactsStub:
         character_id: int,
         mock_esi: MagicMock,
         *,
-        contacts: Iterable[EsiContact] = None,
-        labels: Iterable[EsiContactLabel] = None,
+        contacts: Iterable[EsiContact] | None = None,
+        labels: Iterable[EsiContactLabel] | None = None,
     ) -> "EsiCharacterContactsStub":
         """Create new obj for tests."""
         obj = cls(character_id, EsiContactsContainer())
@@ -110,6 +110,6 @@ class TestCaseWithClearCache(TestCase):
         cache.clear()
 
 
-def extract(qs: QuerySet, field: str) -> Set[int]:
+def extract(qs: QuerySet, field: str) -> set[int]:
     """Return the extracted fields from the items of a query set."""
     return set(qs.values_list(field, flat=True))

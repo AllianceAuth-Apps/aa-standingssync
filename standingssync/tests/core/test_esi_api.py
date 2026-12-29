@@ -29,7 +29,6 @@ class TestEsiApi(TestCaseWithClearCache):
         alliance_id = user.profile.main_character.alliance_id
         token = user.token_set.first()
         contact_id = 1001
-        EveEntityCharacterFactory
         pook.get(
             make_esi_url(f"alliances/{alliance_id}/contacts"),
             reply=HTTPStatus.OK,
