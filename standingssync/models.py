@@ -249,15 +249,23 @@ class SyncManager(_SyncBaseModel):
         new_version_hash: str,
     ):
         self.contacts.all().delete()
-        contacts = [
-            EveContact(
-                manager=self,
-                eve_entity=EveEntity.objects.get_or_create(id=contact.contact_id)[0],
-                standing=contact.standing,
-                is_war_target=contact.contact_id in war_target_ids,
+        contacts = []
+        for contact in current_contacts.contacts():
+            eve_entity, _ = EveEntity.objects.get_or_create(id=contact.contact_id)
+            if not eve_entity.category:
+                # fallback for entities that could not be resolved
+                eve_entity.category = contact.contact_type.value
+                eve_entity.save(update_fields=["category"])
+
+            contacts.append(
+                EveContact(
+                    manager=self,
+                    eve_entity=eve_entity,
+                    standing=contact.standing,
+                    is_war_target=contact.contact_id in war_target_ids,
+                )
             )
-            for contact in current_contacts.contacts()
-        ]
+
         EveContact.objects.bulk_create(contacts, batch_size=500)
         self.version_hash = new_version_hash
         self.save()

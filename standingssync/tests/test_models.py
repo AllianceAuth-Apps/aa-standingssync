@@ -734,6 +734,33 @@ class TestSyncManager_RunSync_Filters(NoSocketsTestCase):
         got = extract(sm.filtered_contacts(), "eve_entity_id")
         self.assertSetEqual(got, {war_target.id})
 
+    @patch(MODELS_PATH + ".EveEntity.objects.bulk_resolve_ids", lambda _: 0)
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    def test_should_filter_out_unresolved_character(self, mock_esi_api):
+        # given
+        sm = SyncManagerFactory(user=self.user, exclude_character_contacts=True)
+        contact = EsiContactCharacterFactory()
+        EveEntity.objects.create(id=contact.contact_id)  # unresolved
+        mock_esi_api.fetch_alliance_contacts.return_value = {contact}
+        # when
+        sm.run_sync()
+        # then
+        self.assertFalse(sm.filtered_contacts().exists())
+
+    @patch(MODELS_PATH + ".EveEntity.objects.bulk_resolve_ids", lambda _: 0)
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    def test_should_store_category_of_unresolved_contact(self, mock_esi_api):
+        # given
+        sm = SyncManagerFactory(user=self.user)
+        contact = EsiContactCharacterFactory()
+        EveEntity.objects.create(id=contact.contact_id)  # unresolved
+        mock_esi_api.fetch_alliance_contacts.return_value = {contact}
+        # when
+        sm.run_sync()
+        # then
+        got = EsiContact.from_eve_contact(sm.filtered_contacts().get())
+        self.assertEqual(got, contact)
+
 
 class TestSyncManager_AddWarTargets(NoSocketsTestCase):
     def test_should_add_war_targets(self):
