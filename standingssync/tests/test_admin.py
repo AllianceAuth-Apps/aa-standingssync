@@ -1,3 +1,4 @@
+import warnings
 from http import HTTPStatus
 
 from django.contrib.admin.sites import AdminSite
@@ -68,6 +69,31 @@ class TestSyncManagerChangeList_Admin(TestCase):
 
         # then
         self.assertEqual(got, "3")
+
+    def test_filters_shows_state_of_each_filter(self):
+        # given
+        sm = SyncManagerFactory(
+            compress_contacts=True,
+            exclude_character_contacts=False,
+            exclude_negative_standings=False,
+            exclude_positive_standings=False,
+            unmask_war_targets=False,
+        )
+
+        # when
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            got = self.modeladmin._filters(sm)
+
+        # then
+        self.assertHTMLEqual(
+            got,
+            "compress contacts: <b>enabled</b><br>"
+            "exclude character contacts: disabled<br>"
+            "exclude negative standings: disabled<br>"
+            "exclude positive standings: disabled<br>"
+            "unmask war targets: disabled",
+        )
 
 
 class TestEveWarChangeList(TestCase):
