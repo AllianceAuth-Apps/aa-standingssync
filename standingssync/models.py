@@ -5,7 +5,7 @@ import datetime as dt
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models, transaction
 from django.utils.timezone import now
-from esi.errors import TokenExpiredError, TokenInvalidError
+from esi.errors import IncompleteResponseError
 from esi.models import Token
 from eveuniverse.models import EveEntity
 
@@ -26,6 +26,12 @@ from standingssync.core import esi_api
 from standingssync.core.esi_contacts import EsiContact, EsiContactsContainer
 from standingssync.helpers import store_json
 from standingssync.managers import EveContactManager, EveWarManager, SyncManagerManager
+
+try:
+    from esi.errors import SSOUnavailableError
+except ImportError:
+    # django-esi < 10: SSO outages are reported as IncompleteResponseError
+    SSOUnavailableError = IncompleteResponseError
 
 logger = get_extension_logger(__name__)
 
@@ -449,38 +455,39 @@ class SyncedCharacter(_SyncBaseModel):
     def fetch_token(self) -> Token | None:
         """Fetch valid token with required scopes.
 
-        Will deactivate this character if any severe issues are encountered.
+        Will deactivate this character if it has no usable token anymore.
         """
-        try:
-            token = self._valid_token()
-
-        except TokenInvalidError:
-            self._deactivate_sync("your token is no longer valid")
-            logger.info("%s: sync deactivated due to invalid token", self)
-            return None
-
-        except TokenExpiredError:
-            self._deactivate_sync("your token has expired")
-            logger.info("%s: sync deactivated due to expired token", self)
-            return None
-
-        if token is None:
-            self._deactivate_sync("you do not have a token anymore")
+        token = self._valid_token()
+        if not token:
+            self._deactivate_sync("you do not have a valid token anymore")
             logger.info("%s: can not find suitable token for synced char", self)
             return None
 
         return token
 
     def _valid_token(self) -> Token | None:
-        return (
-            Token.objects.filter(
-                user=self.character_ownership.user,
-                character_id=self.character_ownership.character.character_id,
-            )
-            .require_scopes(self.get_esi_scopes())
-            .require_valid()
-            .first()
-        )
+        """Return a valid token or None if the character has no usable token.
+
+        Raises SSOUnavailableError when the token can not be refreshed right now.
+        """
+        token = self._tokens().require_valid().first()
+        if not token and self._has_token():
+            raise SSOUnavailableError(f"{self}: Token can not be refreshed right now")
+
+        return token
+
+    def _has_token(self) -> bool:
+        """Report whether the character has a token, valid or not.
+
+        Tokens which were rejected by the SSO are deleted by django-esi.
+        """
+        return self._tokens().exists()
+
+    def _tokens(self) -> models.QuerySet[Token]:
+        return Token.objects.filter(
+            user=self.character_ownership.user,
+            character_id=self.character_ownership.character.character_id,
+        ).require_scopes(self.get_esi_scopes())
 
     def _deactivate_sync(self, reason: str):
         """Deactivate character and send a message to the user about the issue."""

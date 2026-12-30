@@ -1,12 +1,15 @@
 """Utility functions and classes for tests"""
 
+import datetime as dt
 from collections.abc import Iterable
 from dataclasses import dataclass
 from unittest.mock import MagicMock
 
+from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.db.models import QuerySet
 from django.test import TestCase
+from django.utils.timezone import now
 from esi.models import Token
 
 from standingssync.core.esi_contacts import (
@@ -113,3 +116,18 @@ class TestCaseWithClearCache(TestCase):
 def extract(qs: QuerySet, field: str) -> set[int]:
     """Return the extracted fields from the items of a query set."""
     return set(qs.values_list(field, flat=True))
+
+
+def expire_tokens(user: User) -> None:
+    """Make all tokens of a user expired, so they need to be refreshed."""
+    user.token_set.update(created=now() - dt.timedelta(days=1))
+
+
+def add_token_without_scopes(token: Token) -> None:
+    """Add a token for the same character, which keeps its character ownership alive
+    when the original token is deleted.
+    """
+    other_token = Token.objects.get(pk=token.pk)
+    other_token.pk = None
+    other_token.created = now()
+    other_token.save()

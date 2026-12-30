@@ -6,7 +6,7 @@ from unittest.mock import patch
 import pook
 
 from django.utils.timezone import now
-from esi.errors import TokenExpiredError, TokenInvalidError
+from esi.errors import IncompleteResponseError, TokenInvalidError
 from esi.models import Token
 from eveuniverse.models import EveEntity
 from eveuniverse.tests.testdata.factories_2 import (
@@ -49,12 +49,20 @@ from standingssync.tests.factories import (
 from standingssync.tests.helpers import (
     EsiCharacterContactsStub,
     TestCaseWithClearCache,
+    add_token_without_scopes,
+    expire_tokens,
     extract,
 )
+
+try:
+    from esi.errors import SSOUnavailableError
+except ImportError:  # django-esi < 10
+    SSOUnavailableError = IncompleteResponseError
 
 ESI_CONTACTS_PATH = "standingssync.core.esi_contacts"
 ESI_API_PATH = "standingssync.core.esi_api"
 MODELS_PATH = "standingssync.models"
+TOKEN_REFRESH_PATH = "esi.models.Token.refresh"
 WAR_TARGET_LABEL = "WAR TARGETS"
 
 
@@ -932,44 +940,90 @@ class TestSyncCharacter_FetchToken(NoSocketsTestCase):
         self.assertIsInstance(result, Token)
         self.assertFalse(mock_notify.called)
 
-    def test_should_return_none_and_delete_when_token_invalid(self, mock_notify):
+    def test_should_return_token_when_refreshed(self, mock_notify):
         # given
-        obj = SyncedCharacterFactory(manager=self.sync_manager)
-        with patch(MODELS_PATH + ".SyncedCharacter._valid_token") as m:
-            m.side_effect = TokenInvalidError
-            # when
-            result = obj.fetch_token()
-        # then
-        self.assertIsNone(result)
-        self.assertFalse(SyncedCharacter.objects.filter(pk=obj.pk).exists())
-        self.assertTrue(mock_notify.called)
+        sc = SyncedCharacterFactory(manager=self.sync_manager)
+        expire_tokens(sc.character_ownership.user)
 
-    def test_should_return_none_and_delete_when_token_has_issues(self, mock_notify):
-        params = [TokenInvalidError, TokenExpiredError]
-        for exception in params:
-            with self.subTest(exception=exception):
+        # when
+        with patch(TOKEN_REFRESH_PATH, spec=True):
+            result = sc.fetch_token()
+
+        # then
+        self.assertIsInstance(result, Token)
+        self.assertFalse(mock_notify.called)
+
+    def test_should_deactivate_sync_when_token_rejected(self, mock_notify):
+        # the character ownership is deleted together with its last token
+        for has_other_token in [True, False]:
+            with self.subTest(has_other_token=has_other_token):
                 # given
-                obj = SyncedCharacterFactory(manager=self.sync_manager)
+                mock_notify.reset_mock()
+                sc = SyncedCharacterFactory(manager=self.sync_manager)
+                user = sc.character_ownership.user
+                expire_tokens(user)
+                if has_other_token:
+                    add_token_without_scopes(
+                        user.token_set.get(character_id=sc.character_id)
+                    )
+
                 # when
-                with patch(MODELS_PATH + ".SyncedCharacter._valid_token") as m:
-                    m.side_effect = exception
-                    result = obj.fetch_token()
+                with patch(
+                    TOKEN_REFRESH_PATH, spec=True, side_effect=TokenInvalidError
+                ):
+                    result = sc.fetch_token()
+
                 # then
                 self.assertIsNone(result)
-                self.assertFalse(SyncedCharacter.objects.filter(pk=obj.pk).exists())
-                self.assertTrue(mock_notify.called)
+                self.assertFalse(SyncedCharacter.objects.filter(pk=sc.pk).exists())
+                self.assertEqual(mock_notify.call_count, 1)
 
-    def test_should_return_none_and_delete_when_token_not_found(self, mock_notify):
-        # given
-        obj = SyncedCharacterFactory(manager=self.sync_manager)
-        # when
-        with patch(MODELS_PATH + ".SyncedCharacter._valid_token") as m:
-            m.return_value = None
-            result = obj.fetch_token()
-        # then
-        self.assertIsNone(result)
-        self.assertFalse(SyncedCharacter.objects.filter(pk=obj.pk).exists())
-        self.assertTrue(mock_notify.called)
+    def test_should_deactivate_sync_when_token_not_found(self, mock_notify):
+        cases = {
+            "token deleted": lambda token: token.delete(),
+            "scopes missing": lambda token: token.scopes.clear(),
+            "expired and not refreshable": lambda token: Token.objects.filter(
+                pk=token.pk
+            ).update(created=now() - dt.timedelta(days=1), refresh_token=None),
+        }
+        for name, make_unusable in cases.items():
+            with self.subTest(name):
+                # given
+                mock_notify.reset_mock()
+                sc = SyncedCharacterFactory(manager=self.sync_manager)
+                token = Token.objects.get(character_id=sc.character_id)
+                add_token_without_scopes(token)
+                make_unusable(token)
+
+                # when
+                result = sc.fetch_token()
+
+                # then
+                self.assertIsNone(result)
+                self.assertFalse(SyncedCharacter.objects.filter(pk=sc.pk).exists())
+                self.assertEqual(mock_notify.call_count, 1)
+
+    def test_should_keep_sync_when_token_can_not_be_refreshed_now(self, mock_notify):
+        for exception in [SSOUnavailableError, IncompleteResponseError]:
+            with self.subTest(exception=exception.__name__):
+                # given
+                sc = SyncedCharacterFactory(manager=self.sync_manager)
+                user = sc.character_ownership.user
+                expire_tokens(user)
+
+                # when
+                with (
+                    patch(TOKEN_REFRESH_PATH, spec=True, side_effect=exception),
+                    self.assertRaises(SSOUnavailableError),
+                ):
+                    sc.fetch_token()
+
+                # then
+                self.assertTrue(SyncedCharacter.objects.filter(pk=sc.pk).exists())
+                self.assertTrue(
+                    user.token_set.filter(character_id=sc.character_id).exists()
+                )
+                self.assertFalse(mock_notify.called)
 
 
 @patch(ESI_CONTACTS_PATH + ".STANDINGSSYNC_WAR_TARGETS_LABEL_NAME", WAR_TARGET_LABEL)

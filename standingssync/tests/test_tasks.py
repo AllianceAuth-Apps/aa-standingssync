@@ -5,6 +5,7 @@ from celery.exceptions import Retry
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils.timezone import now
+from esi.errors import IncompleteResponseError
 from esi.exceptions import ESIBucketLimitException
 from esi.rate_limiting import ESIRateLimitBucket
 from eveuniverse.tests.testdata.factories_2 import EveEntityCharacterFactory
@@ -84,6 +85,14 @@ class TestCharacterSync(NoSocketsTestCase):
         # when
         with self.assertRaises(RuntimeError):
             tasks.run_character_sync(self.synced_character.pk)
+
+    def test_should_not_fail_when_token_can_not_be_refreshed_now(self, mock_update):
+        # given
+        mock_update.side_effect = IncompleteResponseError
+        # when
+        tasks.run_character_sync(self.synced_character.pk)
+        # then
+        self.assertTrue(mock_update.called)
 
 
 @patch(TASKS_PATH + ".run_character_sync")

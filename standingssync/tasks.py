@@ -4,6 +4,7 @@ from celery import Task, shared_task
 
 from django.db.models import QuerySet
 from esi.decorators import rate_limit_retry_task
+from esi.errors import IncompleteResponseError
 from eveuniverse.core.esitools import is_esi_online
 from eveuniverse.tasks import update_unresolved_eve_entities
 
@@ -62,13 +63,12 @@ def run_manager_sync(_self, manager_pk: int, force_update: bool = False):
 @shared_task(base=QueueOnce, bind=True)
 @rate_limit_retry_task
 def run_character_sync(_self, pk: int):
-    """updates in-game contacts for given character
-
-    Args:
-    - sync_char_pk: primary key of sync character to run sync for
-    """
+    """Run sync for a character."""
     sc = SyncedCharacter.objects.get(pk=pk)
-    sc.run_sync()
+    try:
+        sc.run_sync()
+    except IncompleteResponseError as ex:  # includes SSO outages
+        logger.warning("%s: Sync postponed to the next regular sync: %r", sc, ex)
 
 
 @shared_task
