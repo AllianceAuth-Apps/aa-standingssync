@@ -85,6 +85,7 @@ class TestTasksE2E(TestCaseWithClearCache):
 
         # when
         with (
+            patch(MODELS_PATH + ".STANDINGSSYNC_CHAR_MIN_STANDING", 0.0),
             patch(MODELS_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS", True),
             patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False),
         ):
@@ -162,6 +163,7 @@ class TestTasksE2E(TestCaseWithClearCache):
 
         # when
         with (
+            patch(MODELS_PATH + ".STANDINGSSYNC_CHAR_MIN_STANDING", 0.0),
             patch(MODELS_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS", True),
             patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True),
             patch(
@@ -253,6 +255,7 @@ class TestTasksE2E(TestCaseWithClearCache):
 
         # when
         with (
+            patch(MODELS_PATH + ".STANDINGSSYNC_CHAR_MIN_STANDING", 0.0),
             patch(MODELS_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS", True),
             patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True),
             patch(

@@ -317,7 +317,9 @@ class SyncedCharacter(_SyncBaseModel):
         and/or war targets.
 
         Will delete this sync character if necessary,
-        e.g. if token is no longer valid or character is no longer blue
+        e.g. if token is no longer valid, character is no longer blue,
+        character is a member of the alliance
+        or the user no longer has a character in the alliance
 
         Returns:
         - False when the sync character was deleted
@@ -325,6 +327,17 @@ class SyncedCharacter(_SyncBaseModel):
         - True when update was done successfully
         """
         if not self._has_sync_permissions():
+            return False
+
+        if not self._user_has_character_in_alliance():
+            return False
+
+        if self._is_alliance_member():
+            logger.info(
+                "%s: sync deactivated because character is a member of the alliance",
+                self,
+            )
+            self._deactivate_sync("it is now a member of the alliance")
             return False
 
         if not self._has_standing_with_alliance():
@@ -413,6 +426,27 @@ class SyncedCharacter(_SyncBaseModel):
             return False
 
         return True
+
+    def _user_has_character_in_alliance(self) -> bool:
+        """Clarify if the user is still entitled to the contacts of the alliance.
+
+        Deactivate character if the user has no character in the alliance.
+        """
+        if not CharacterOwnership.objects.filter(
+            user=self.character_ownership.user,
+            character__alliance_id=self.manager.alliance.alliance_id,
+        ).exists():
+            logger.info(
+                "%s: sync deactivated because user has no character in the alliance",
+                self,
+            )
+            self._deactivate_sync("you no longer have a character in the alliance")
+            return False
+
+        return True
+
+    def _is_alliance_member(self) -> bool:
+        return self.character.alliance_id == self.manager.alliance.alliance_id
 
     def fetch_token(self) -> Token | None:
         """Fetch valid token with required scopes.

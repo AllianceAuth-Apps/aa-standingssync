@@ -26,16 +26,13 @@ class TestSyncedCharacterFactory(NoSocketsTestCase):
         sc = SyncedCharacterFactory()
         self.assertTrue(sc)
 
-    def test_should_create_character_matching_the_manager(self):
+    def test_should_create_alt_outside_alliance_with_main_in_alliance(self):
         sm = SyncManagerFactory()
         sc = SyncedCharacterFactory(manager=sm)
-        self.assertEqual(sc.character.alliance_id, sm.alliance.alliance_id)
-        self.assertEqual(sc.character_ownership.user.character_ownerships.count(), 1)
-
-    def test_should_create_al(self):
-        sm = SyncManagerFactory()
-        sc = SyncedCharacterFactory(manager=sm, create_alt=True)
-        self.assertEqual(sc.character_ownership.user.character_ownerships.count(), 2)
+        main = sc.character_ownership.user.profile.main_character
+        self.assertEqual(main.alliance_id, sm.alliance.alliance_id)
+        self.assertNotEqual(sc.character, main)
+        self.assertNotEqual(sc.character.alliance_id, sm.alliance.alliance_id)
 
 
 class TestEveWarFactory(NoSocketsTestCase):
