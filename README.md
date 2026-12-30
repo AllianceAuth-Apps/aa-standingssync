@@ -34,7 +34,7 @@ Here is an high level overview of the main features:
 - Supports coalition usage with multiple alliances in the same Alliance Auth installation
 - Users can sync their characters with any configured alliance they have a character in
 - Automatically deactivates synchronization when a user ceases to be eligible (e.g. they no longer have a character in the alliance)
-- Ability to filter which alliance contacts are synchronized to stay below the 1000 personal contact limit
+- Ability to filter which alliance contacts are synchronized to stay below the limit of 1024 personal contacts
 
 ## Screenshot
 
@@ -125,7 +125,7 @@ That's it. The Standing Sync app is fully installed and ready to be used.
 
 ## Updating
 
-To update your existing installation of Alliance Freight first enable your virtual environment.
+To update your existing installation of Standings Sync first enable your virtual environment.
 
 Then run the following commands from your AA project directory (the one that contains `manage.py`).
 
