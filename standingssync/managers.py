@@ -199,6 +199,13 @@ EveWarManager = EveWarManagerBase.from_queryset(EveWarQuerySet)
 
 
 class SyncManagerManager(models.Manager):  # noqa: D101
+    def filter_for_user(self, user: User) -> models.QuerySet:
+        """Filter sync managers of alliances the user has a character in."""
+        alliance_ids = user.character_ownerships.filter(
+            character__alliance_id__isnull=False
+        ).values("character__alliance_id")
+        return self.filter(alliance__alliance_id__in=alliance_ids)
+
     def fetch_for_user(self, user: User) -> Any:
         """Fetch sync manager for given user. Return None if no match is found."""
         if not user.profile.main_character:

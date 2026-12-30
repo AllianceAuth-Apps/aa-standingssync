@@ -5,8 +5,12 @@ from django.utils.timezone import now
 from eveuniverse.models import EveEntity
 from eveuniverse.tests.testdata.factories_2 import EveEntityAllianceFactory
 
-from app_utils.testdata_factories import EveAllianceInfoFactory, UserFactory
-from app_utils.testing import NoSocketsTestCase
+from app_utils.testdata_factories import (
+    EveAllianceInfoFactory,
+    EveCharacterFactory,
+    UserFactory,
+)
+from app_utils.testing import NoSocketsTestCase, add_character_to_user
 
 from standingssync.models import EveWar, SyncManager
 from standingssync.tests.factories import (
@@ -380,6 +384,42 @@ class TestEveWarManager_UpdatedPercentage(NoSocketsTestCase):
 
         # then
         self.assertEqual(got, 0)
+
+
+class TestSyncManagerManager_FilterForUser(NoSocketsTestCase):
+    def test_should_return_managers_for_alliances_of_all_characters(self):
+        # given
+        manager_main, manager_alt, _other = SyncManagerFactory.create_batch(3)
+        main = EveCharacterFactory(corporation__alliance=manager_main.alliance)
+        user = UserMainDefaultFactory(main_character__character=main)
+        for alliance in [manager_main.alliance, manager_alt.alliance]:
+            alt = EveCharacterFactory(corporation__alliance=alliance)
+            add_character_to_user(user, alt)
+        # when
+        result = SyncManager.objects.filter_for_user(user)
+        # then
+        self.assertCountEqual(result, [manager_main, manager_alt])
+
+    def test_should_return_nothing_when_no_character_in_a_configured_alliance(self):
+        # given
+        manager = SyncManagerFactory()
+        member = EveCharacterFactory(corporation__alliance=manager.alliance)
+        UserMainDefaultFactory(main_character__character=member)  # other user
+        user = UserMainDefaultFactory()
+        no_alliance = EveCharacterFactory(alliance_id=None, alliance_name="")
+        add_character_to_user(user, no_alliance)
+        # when
+        result = SyncManager.objects.filter_for_user(user)
+        # then
+        self.assertFalse(result.exists())
+
+    def test_should_return_nothing_when_user_has_no_characters(self):
+        # given
+        SyncManagerFactory()
+        # when
+        result = SyncManager.objects.filter_for_user(UserFactory())
+        # then
+        self.assertFalse(result.exists())
 
 
 class TestSyncManagerManager(NoSocketsTestCase):

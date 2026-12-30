@@ -24,14 +24,15 @@ Alliance Auth app for cloning alliance standings and war targets to alts.
 
 ## Features
 
-The main purpose of this app is to enable non-alliance characters to have the same standings view of other pilots in game as their alliance main. This e.g. allows non-alliance scouts to correctly report blues and non-blues. Or JF pilots can see which other non-alliance characters on grid not blues and therefore a potential threat.
+The main purpose of this app is to enable non-alliance characters to have the same standings view of other pilots in game as their owner's characters in the alliance. This e.g. allows non-alliance scouts to correctly report blues and non-blues. Or JF pilots can see which other non-alliance characters on grid not blues and therefore a potential threat.
 
 Here is an high level overview of the main features:
 
 - Synchronize alliance contacts to non-alliance characters
 - Synchronize war targets to non-alliance characters
 - Supports coalition usage with multiple alliances in the same Alliance Auth installation
-- Automatically deactivates synchronization when a user ceases to be eligible (e.g. main left the alliance)
+- Users can sync their characters with any configured alliance they have a character in
+- Automatically deactivates synchronization when a user ceases to be eligible (e.g. they no longer have a character in the alliance)
 - Ability to filter which alliance contacts are synchronized to stay below the 1000 personal contact limit
 
 ## Screenshot
@@ -162,3 +163,6 @@ Admins will find a "Standings Sync" section on the admin page. This section prov
 - Manually remove characters / alliances from sync
 
 - Manually start the sync process for characters / alliances
+
+> [!NOTE]
+> When sync ends for a character, its synced contacts stay on the character. Users can remove them in game.

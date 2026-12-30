@@ -2,7 +2,6 @@
 
 import datetime as dt
 
-from django.contrib.auth.models import User
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models, transaction
 from django.utils.timezone import now
@@ -147,12 +146,6 @@ class SyncManager(_SyncBaseModel):
                 pass
 
         return 0.0
-
-    def synced_characters_for_user(
-        self, user: User
-    ) -> models.QuerySet["SyncedCharacter"]:
-        """Synced characters of the given user."""
-        return self.synced_characters.filter(character_ownership__user=user)
 
     def run_sync(self, force_update: bool = False) -> bool:
         """Run sync for this manager.
@@ -484,13 +477,13 @@ class SyncedCharacter(_SyncBaseModel):
             .first()
         )
 
-    def _deactivate_sync(self, message: str):
+    def _deactivate_sync(self, reason: str):
         """Deactivate character and send a message to the user about the issue."""
         message = (
             "Standings Sync has been deactivated for your "
-            f"character {self}, because {message}.\n"
-            "Feel free to activate sync for your character again, "
-            "once the issue has been resolved."
+            f"character {self}, because {reason}.\n"
+            "Synced contacts stay on your character. "
+            "Please remove them in game if you no longer need them."
         )
         notify(
             self.character_ownership.user,

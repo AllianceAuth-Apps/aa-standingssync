@@ -9,7 +9,7 @@ app_name = "standingssync"
 urlpatterns = [
     path("", views.index, name="index"),
     path("characters", views.characters, name="characters"),
-    path("add-character", views.add_character, name="add_character"),
+    path("add-character/<int:manager_pk>", views.add_character, name="add_character"),
     path(
         "remove-character/<int:alt_pk>", views.remove_character, name="remove_character"
     ),

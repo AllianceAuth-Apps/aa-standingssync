@@ -1504,6 +1504,7 @@ class TestSyncCharacter_RunSync_Deactivation(NoSocketsTestCase):
                 self.assertEqual(mock_notify.call_count, 1)
                 message = mock_notify.call_args.args[2]
                 self.assertIn(reason, message)
+                self.assertIn("Synced contacts stay on your character", message)
 
     def test_should_deactivate_member_when_manager_was_never_synced(
         self, mock_esi_api, mock_notify
