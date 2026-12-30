@@ -12,6 +12,7 @@ from standingssync.app_settings import (
     STANDINGSSYNC_UNFINISHED_WARS_EXCEPTION_IDS,
     STANDINGSSYNC_UNFINISHED_WARS_MINIMUM_ID,
 )
+from standingssync.constants import STANDING_EXCELLENT
 from standingssync.core.esi_contacts import EsiContact, EsiContactLabel
 from standingssync.providers import esi
 
@@ -58,7 +59,7 @@ def fetch_alliance_contacts(alliance_id: int, token: Token) -> set[EsiContact]:
     contacts[alliance_id] = EsiContact(
         contact_id=alliance_id,
         contact_type=EsiContact.Category.ALLIANCE,
-        standing=10,
+        standing=STANDING_EXCELLENT,
     )
     return set(contacts.values())
 

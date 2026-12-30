@@ -21,6 +21,7 @@ from standingssync.app_settings import (
     STANDINGSSYNC_STORE_ESI_CONTACTS_ENABLED,
     STANDINGSSYNC_SYNC_TIMEOUT,
 )
+from standingssync.constants import STANDING_TERRIBLE
 from standingssync.core import esi_api
 from standingssync.core.esi_contacts import EsiContact, EsiContactsContainer
 from standingssync.helpers import store_json
@@ -225,7 +226,7 @@ class SyncManager(_SyncBaseModel):
         for war_target in war_targets:
             try:
                 wt = EsiContact.from_eve_entity(
-                    war_target, standing=-10.0, is_war_target=True
+                    war_target, standing=STANDING_TERRIBLE, is_war_target=True
                 )
                 contacts.add_contact(wt)
             except ValueError:  # eve_entity has no category
