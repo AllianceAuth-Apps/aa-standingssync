@@ -81,8 +81,8 @@ class TestMainScreen(TestCase):
 
     def test_should_show_page_title_in_header_and_browser_tab(self):
         cases = [
-            ("standingssync:characters", "My Characters"),
-            ("standingssync:wars", "Current Wars"),
+            ("standingssync:characters", "Characters"),
+            ("standingssync:wars", "Wars"),
         ]
         self.client.force_login(self.user_normal)
         for url_name, title in cases:
@@ -479,6 +479,21 @@ class TestCharactersPage(NoSocketsTestCase):
                     "Too many contacts" in response.content.decode(), want[2]
                 )
 
+    @patch(MODULE_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS", True)
+    @patch(MODULE_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True)
+    def test_should_not_show_counts_when_alliance_has_not_been_synced_yet(self):
+        # given
+        self.manager_a.last_sync_at = None
+        self.manager_a.save()
+        # when
+        response = self.client.get(reverse("standingssync:characters"))
+        # then
+        row_a, row_b = response.context["alliances"]
+        self.assertTrue(row_a["is_sync_pending"])
+        self.assertFalse(row_b["is_sync_pending"])
+        self.assertContains(response, "Sync pending", count=1)
+        self.assertContains(response, "<td>0</td>", count=2, html=True)  # alliance B
+
     def test_should_show_own_synced_characters_with_their_alliance(self):
         # given
         for manager in [self.manager_a, self.manager_b]:
@@ -492,6 +507,64 @@ class TestCharactersPage(NoSocketsTestCase):
             [obj["alliance"] for obj in response.context["synced_characters"]],
             ["Alpha", "Bravo"],
         )
+
+    def test_should_show_sync_status_and_label_hint_independently(self):
+        fresh = now()
+        outdated = now() - dt.timedelta(days=1)
+        cases = [
+            # (last_sync_at, has_label, want status, want hint)
+            (fresh, True, "synced", False),
+            (fresh, None, "synced", False),
+            (fresh, False, "synced", True),
+            (outdated, True, "outdated", False),
+            (outdated, False, "outdated", True),
+            (None, None, "pending", False),
+        ]
+        markers = {
+            "synced": "fa-check text-success",
+            "outdated": "Sync is outdated",
+            "pending": "Sync pending",
+        }
+        ownership = add_character_to_user(self.user, EveCharacterFactory())
+        for last_sync_at, has_label, want_status, want_hint in cases:
+            with (
+                self.subTest(status=want_status, has_label=has_label),
+                patch(MODULE_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True),
+            ):
+                SyncedCharacter.objects.all().delete()
+                SyncedCharacterFactory(
+                    manager=self.manager_a,
+                    character_ownership=ownership,
+                    last_sync_at=last_sync_at,
+                    has_war_targets_label=has_label,
+                )
+                # when
+                response = self.client.get(reverse("standingssync:characters"))
+                # then
+                html = response.content.decode()
+                got = [name for name, marker in markers.items() if marker in html]
+                self.assertEqual(got, [want_status])
+                self.assertEqual(
+                    "Please create a contact label with the name" in html, want_hint
+                )
+                self.assertEqual(
+                    'class="character-has-errors"' in html, want_status == "outdated"
+                )
+
+    @patch(MODULE_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False)
+    @patch(MODULE_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS", False)
+    def test_should_show_error_when_no_sync_feature_is_enabled(self):
+        # given
+        ownership = add_character_to_user(self.user, EveCharacterFactory())
+        SyncedCharacterFactory(
+            manager=self.manager_a, character_ownership=ownership, last_sync_at=now()
+        )
+        # when
+        response = self.client.get(reverse("standingssync:characters"))
+        # then
+        self.assertContains(response, "No sync feature enabled")
+        self.assertContains(response, 'class="character-has-errors"')
+        self.assertNotContains(response, "fa-check text-success")
 
     def test_should_show_message_when_no_alliance_available(self):
         # given
@@ -535,7 +608,7 @@ class TestAddAllianceManager(NoSocketsTestCase):
         # then
         self.assertEqual(response.status_code, HTTPStatus.FOUND)
         self.assertEqual(response.url, reverse("standingssync:index"))
-        self.assertTrue(mock_messages.success.called)
+        self.assertIn("added with", mock_messages.success.call_args.args[1])
         self.assertTrue(mock_tasks.run_manager_sync.delay.called)
         self.assertTrue(SyncManager.objects.exists())
 
@@ -554,6 +627,23 @@ class TestAddAllianceManager(NoSocketsTestCase):
     #     self.assertFalse(mock_messages.success.called)
     #     self.assertFalse(mock_tasks.run_manager_sync.delay.called)
     #     self.assertFalse(SyncManager.objects.exists())
+
+    def test_should_replace_character_of_existing_alliance(
+        self, mock_messages, mock_tasks
+    ):
+        # given
+        sync_manager = SyncManagerFactory()
+        character = EveCharacterFactory(corporation__alliance=sync_manager.alliance)
+        user = UserMainManagerFactory(main_character__character=character)
+
+        # when
+        self.make_request(user)
+
+        # then
+        sync_manager = SyncManager.objects.get()
+        self.assertEqual(sync_manager.character, character)
+        self.assertTrue(mock_tasks.run_manager_sync.delay.called)
+        self.assertIn("is now used for", mock_messages.success.call_args.args[1])
 
     def test_character_for_manager_must_be_alliance_member(
         self, mock_messages, mock_tasks

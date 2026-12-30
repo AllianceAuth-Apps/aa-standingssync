@@ -11,12 +11,12 @@
 
     <li class="nav-item">
         <a class="nav-link {% navactive request 'standingssync:characters' %}" href="{% url 'standingssync:characters' %}">
-            {% translate 'My Characters' %}
+            {% translate 'Characters' %}
         </a>
     </li>
     <li class="nav-item">
         <a class="nav-link {% navactive request 'standingssync:wars' %}" href="{% url 'standingssync:wars' %}">
-            {% translate 'Current Wars' %}
+            {% translate 'Wars' %}
             {% if war_counts.total %}
                 <span class="badge text-bg-danger" title="{{ war_counts.active }} active, {{ war_counts.pending }} pending">{{ war_counts.total }}</span>
             {% endif %}
@@ -28,8 +28,10 @@
 {% block header_nav_collapse_right %}
     {% if perms.standingssync.add_syncmanager %}
         <li class="nav-item">
-            <a class="btn btn-outline-light me-2" href="{% url 'standingssync:add_alliance_manager' %}">
-                <i class="fa-solid fa-plus"></i>&nbsp;Set Alliance Character
+            <a class="btn btn-outline-light me-2"
+               href="{% url 'standingssync:add_alliance_manager' %}"
+               title="Add or update alliance for syncing">
+                <i class="fa-solid fa-plus" aria-hidden="true"></i>&nbsp;Add Alliance
             </a>
         </li>
     {% endif %}

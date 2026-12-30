@@ -67,6 +67,7 @@ def _alliance_row(sync_manager: SyncManager) -> dict:
         "contacts_count": contacts_count,
         "war_targets_count": war_targets_count,
         "overflow": contacts_count + war_targets_count > MAX_CHARACTER_CONTACTS,
+        "is_sync_pending": sync_manager.last_sync_at is None,
     }
 
 
@@ -79,22 +80,21 @@ def _synced_character_row(synced_character: SyncedCharacter) -> dict:
     errors = []
     if not STANDINGSSYNC_ADD_WAR_TARGETS and not STANDINGSSYNC_REPLACE_CONTACTS:
         errors.append("No sync feature enabled")
-    if not synced_character.is_sync_fresh:
+    is_sync_pending = synced_character.last_sync_at is None
+    if not is_sync_pending and not synced_character.is_sync_fresh:
         errors.append("Sync is outdated")
-    if (
-        STANDINGSSYNC_ADD_WAR_TARGETS
-        and synced_character.has_war_targets_label is False
-    ):
-        errors.append(
-            f"Please create a contact label with the name: "
-            f"{STANDINGSSYNC_WAR_TARGETS_LABEL_NAME}"
-        )
+
     return {
         "name": character.character_name,
         "portrait_url": character.portrait_url,
         "organization": organization,
         "alliance": synced_character.manager.alliance.alliance_name,
         "errors": errors,
+        "is_sync_pending": is_sync_pending,
+        "is_label_missing": (
+            STANDINGSSYNC_ADD_WAR_TARGETS
+            and synced_character.has_war_targets_label is False
+        ),
         "pk": synced_character.pk,
     }
 
@@ -113,7 +113,7 @@ def characters(request):
     ).select_related("character_ownership__character", "manager__alliance")
 
     context = {
-        "page_title": _("My Characters"),
+        "page_title": _("Characters"),
         "alliances": [_alliance_row(obj) for obj in sync_managers],
         "synced_characters": [_synced_character_row(obj) for obj in synced_characters],
         "war_targets_label_name": STANDINGSSYNC_WAR_TARGETS_LABEL_NAME,
@@ -144,16 +144,16 @@ def add_alliance_manager(request, token: Token):
         except EveAllianceInfo.DoesNotExist:
             alliance = EveAllianceInfo.objects.create_alliance(token_char.alliance_id)
             alliance.save()
-        sync_manager, _ = SyncManager.objects.update_or_create(
+        sync_manager, created = SyncManager.objects.update_or_create(
             alliance=alliance, defaults={"character_ownership": character_ownership}
         )
         tasks.run_manager_sync.delay(sync_manager.pk)
-        messages.success(
-            request,
-            f"{sync_manager.character.character_name} "
-            f"set as alliance character for {alliance.alliance_name}. "
-            "Started syncing of alliance contacts. ",
-        )
+        character_name = sync_manager.character.character_name
+        if created:
+            text = f"{alliance.alliance_name} added with {character_name}."
+        else:
+            text = f"{character_name} is now used for {alliance.alliance_name}."
+        messages.success(request, f"{text} Started syncing of alliance contacts.")
     return redirect("standingssync:index")
 
 
@@ -277,7 +277,7 @@ def wars(request):
     )
     all_wars = [_war_row(war, organization_ids) for war in query]
     context = {
-        "page_title": _("Current Wars"),
+        "page_title": _("Wars"),
         "wars": all_wars,
         "organization_ids": organization_ids,
         "State": EveWar.State,

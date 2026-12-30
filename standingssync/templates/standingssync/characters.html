@@ -25,27 +25,32 @@
                         {% for alliance in alliances %}
                             <tr>
                                 <td>
-                                    <img class="ra-avatar rounded-circle" src="{{ alliance.logo_url }}" alt="">
-                                    &nbsp;
-                                    {{ alliance.name }}
-                                    {% if alliance.overflow %}
-                                        <br>
-                                        <span class="text-danger">
-                                            <i class="fas fa-exclamation-triangle"></i>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <img class="ra-avatar rounded-circle" src="{{ alliance.logo_url }}" alt="">
+                                        {{ alliance.name }}
+                                    </div>
+                                    {% if alliance.is_sync_pending %}
+                                        <div class="d-flex align-items-center gap-2 text-info">
+                                            <i class="fas fa-info-circle alliance-message-icon" aria-hidden="true"></i>
+                                            Sync pending
+                                        </div>
+                                    {% elif alliance.overflow %}
+                                        <div class="d-flex align-items-center gap-2 text-danger">
+                                            <i class="fas fa-exclamation-triangle alliance-message-icon" aria-hidden="true"></i>
                                             <strong>Sync offline: Too many contacts</strong>
-                                        </span>
+                                        </div>
                                     {% endif %}
                                 </td>
                                 {% if STANDINGSSYNC_REPLACE_CONTACTS %}
-                                    <td>{{ alliance.contacts_count }}</td>
+                                    <td>{% if alliance.is_sync_pending %}-{% else %}{{ alliance.contacts_count }}{% endif %}</td>
                                 {% endif %}
                                 {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-                                    <td>{{ alliance.war_targets_count }}</td>
+                                    <td>{% if alliance.is_sync_pending %}-{% else %}{{ alliance.war_targets_count }}{% endif %}</td>
                                 {% endif %}
                                 <td class="text-end">
                                     <a class="btn btn-success text-nowrap"
                                        href="{% url 'standingssync:add_character' alliance.manager_pk %}"
-                                       aria-label="Add character to sync with {{ alliance.name }}">
+                                       title="Add character to sync with {{ alliance.name }}">
                                         <i class="fas fa-plus" aria-hidden="true"></i>&nbsp;Add Character
                                     </a>
                                 </td>
@@ -71,7 +76,7 @@
                             <th>Organization</th>
                             <th>Alliance for Sync</th>
                             <th>Status</th>
-                            <th>Disable</th>
+                            <th></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -96,18 +101,28 @@
                                                     {{ error }}
                                                 </span><br>
                                             {% endfor %}
+                                        {% elif character.is_sync_pending %}
+                                            <span class="text-info">
+                                                <i class="fas fa-info-circle" aria-hidden="true"></i>
+                                                Sync pending
+                                            </span><br>
                                         {% else %}
-                                            <i class="fas fa-check text-success"></i>
+                                            <i class="fas fa-check text-success"></i><br>
+                                        {% endif %}
+                                        {% if character.is_label_missing %}
+                                            <span class="text-info">
+                                                <i class="fas fa-info-circle" aria-hidden="true"></i>
+                                                Please create a contact label with the name: {{ war_targets_label_name }}
+                                            </span>
                                         {% endif %}
                                     </td>
-                                    <td>
+                                    <td class="text-end">
                                         <form method="post" action="{% url 'standingssync:remove_character' character.pk %}">
                                             {% csrf_token %}
                                             <button type="submit"
-                                                    class="btn btn-danger"
-                                                    title="{% translate 'Remove character from sync' %}"
-                                                    aria-label="{% translate 'Remove character from sync' %}">
-                                                <i class="far fa-trash-alt" aria-hidden="true"></i>
+                                                    class="btn btn-danger text-nowrap"
+                                                    title="{% translate 'Remove character from sync' %}">
+                                                <i class="far fa-trash-alt" aria-hidden="true"></i>&nbsp;Remove
                                             </button>
                                         </form>
                                     </td>

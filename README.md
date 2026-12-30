@@ -113,11 +113,13 @@ The wars are loaded in the background, which should take a few minutes. Alternat
 
 Now you can access Alliance Auth and setup permissions for your users. See section "Permissions" below for details.
 
-### Step 8 - Setup alliance character
+### Step 8 - Add an alliance
 
-Finally you need to set the alliance character that will be used for fetching the alliance contacts / standing. Just click on "Set Alliance Character" and add the requested token. Note that only users with the appropriate permission will be able to see and use this function.
+Finally you need to add the alliance whose contacts / standings should be synced. Just click on "Add Alliance" and add the requested token for a character that is a member of that alliance. The app will use this character for fetching the alliance contacts. Note that only users with the appropriate permission will be able to see and use this function.
 
-Once an alliance character is set the app will immediately start fetching alliance contacts. Wait a minute and then reload the page to see the result.
+Once an alliance is added the app will immediately start fetching its contacts. Wait a minute and then reload the page to see the result.
+
+To add more alliances repeat this step with a character from each alliance. To replace the character of an existing alliance repeat it with another character from the same alliance.
 
 That's it. The Standing Sync app is fully installed and ready to be used.
 
