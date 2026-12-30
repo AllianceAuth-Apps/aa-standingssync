@@ -30,6 +30,7 @@ Here is an high level overview of the main features:
 
 - Synchronize alliance contacts to non-alliance characters
 - Synchronize war targets to non-alliance characters
+- Shows users the current wars of all their alliances and corporations
 - Supports coalition usage with multiple alliances in the same Alliance Auth installation
 - Users can sync their characters with any configured alliance they have a character in
 - Automatically deactivates synchronization when a user ceases to be eligible (e.g. they no longer have a character in the alliance)
@@ -85,7 +86,7 @@ CELERYBEAT_SCHEDULE["standingssync.run_regular_sync"] = {
 }
 ```
 
-Please also see the [settings](#settings) section for more configuration options. For example a setting is required to enable syncing war targets.
+Please also see the [settings](#settings) section for more configuration options. For example a setting is required to enable syncing war targets to characters.
 
 ### Step 5 - Finalize installation into AA
 
@@ -98,11 +99,21 @@ python manage.py collectstatic --noinput
 
 Restart your supervisor services for AA
 
-### Step 6 - Setup permissions
+### Step 6 - Load wars
+
+Load the current wars from ESI, so that they can be shown on the wars page:
+
+```bash
+python manage.py standingssync_load_wars
+```
+
+The wars are loaded in the background, which should take a few minutes. Alternatively you can start it on the admin site with the "Update now" button on the page for wars. If you skip this step the wars will be loaded with the next regular sync.
+
+### Step 7 - Setup permissions
 
 Now you can access Alliance Auth and setup permissions for your users. See section "Permissions" below for details.
 
-### Step 7 - Setup alliance character
+### Step 8 - Setup alliance character
 
 Finally you need to set the alliance character that will be used for fetching the alliance contacts / standing. Just click on "Set Alliance Character" and add the requested token. Note that only users with the appropriate permission will be able to see and use this function.
 
@@ -130,13 +141,19 @@ python manage.py collectstatic --noinput
 
 Finally restart your AA supervisor services.
 
+If you have not synced wars before, you can load them right away with the following command. Otherwise they will be loaded with the next regular sync.
+
+```bash
+python manage.py standingssync_load_wars
+```
+
 ## Settings
 
 Here is a list of available settings for this app. They can be configured by adding them to your AA settings file (`local.py`). If they are not set the defaults are used.
 
 Name|Description|Default
 --|--|--
-`STANDINGSSYNC_ADD_WAR_TARGETS`|When enabled the app will add or set war targets with standing = -10 to synced characters. Note that for this to work a character also needs to have created a custom label with the correct name. This feature can be used together with `STANDINGSSYNC_REPLACE_CONTACTS`. See also `STANDINGSSYNC_WAR_TARGETS_LABEL_NAME`.|`False`
+`STANDINGSSYNC_ADD_WAR_TARGETS`|When enabled the app will add or set war targets with standing = -10 to synced characters. Note that for this to work a character also needs to have created a custom label with the correct name. This feature can be used together with `STANDINGSSYNC_REPLACE_CONTACTS`. See also `STANDINGSSYNC_WAR_TARGETS_LABEL_NAME`. Wars are always updated and shown on the wars page, independent of this setting.|`False`
 `STANDINGSSYNC_CHAR_MIN_STANDING`|Minimum standing a character needs to have in order to get alliance contacts. Any char with a standing smaller than this value will be rejected. Set to `0.0` if you want to allow neutral alts to sync.|`0.1`
 `STANDINGSSYNC_REPLACE_CONTACTS`|When enabled the app will replace all contacts of synced characters with alliance contacts. When not enabled the app will not sync alliance contacts. This feature can be used together with `STANDINGSSYNC_ADD_WAR_TARGETS`.|`True`
 `STANDINGSSYNC_STORE_ESI_CONTACTS_ENABLED`|Wether to store contacts received from ESI to disk. This is for debugging.|`False`

@@ -10,7 +10,6 @@ from eveuniverse.tasks import update_unresolved_eve_entities
 from allianceauth.services.hooks import get_extension_logger
 from allianceauth.services.tasks import QueueOnce
 
-from standingssync.app_settings import STANDINGSSYNC_ADD_WAR_TARGETS
 from standingssync.constants import MAX_CHARACTER_CONTACTS
 from standingssync.models import EveWar, SyncedCharacter, SyncManager
 
@@ -29,8 +28,7 @@ def run_regular_sync():
         logger.warning("ESI is not online. aborting")
         return
 
-    if STANDINGSSYNC_ADD_WAR_TARGETS:
-        sync_all_wars.apply_async(priority=DEFAULT_TASK_PRIORITY)
+    sync_all_wars.apply_async(priority=DEFAULT_TASK_PRIORITY)
 
     for pk in SyncManager.objects.values_list("pk", flat=True):
         run_manager_sync.apply_async(args=[pk], priority=DEFAULT_TASK_PRIORITY)

@@ -1,12 +1,20 @@
+import datetime as dt
 from http import HTTPStatus
 from unittest.mock import Mock, patch
 
 from django.contrib.auth.models import User
 from django.contrib.sessions.middleware import SessionMiddleware
+from django.db import connection
 from django.test import RequestFactory, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
+from django.utils.timezone import now
 from esi.models import Token
-from eveuniverse.tests.testdata.factories_2 import EveEntityCharacterFactory
+from eveuniverse.tests.testdata.factories_2 import (
+    EveEntityAllianceFactory,
+    EveEntityCharacterFactory,
+    EveEntityCorporationFactory,
+)
 
 from allianceauth.eveonline.models import EveCharacter
 from app_utils.testdata_factories import (
@@ -20,6 +28,8 @@ from standingssync import views
 from standingssync.models import SyncedCharacter, SyncManager
 from standingssync.tests.factories import (
     EveContactFactory,
+    EveWarEmptyFactory,
+    EveWarFactory,
     SyncedCharacterFactory,
     SyncManagerFactory,
     UserMainDefaultFactory,
@@ -85,6 +95,18 @@ class TestMainScreen(TestCase):
                     f'<h1 class="page-header text-center">{title}</h1>',
                     response.content.decode(),
                 )
+
+    def test_should_always_show_link_to_wars_page(self):
+        self.client.force_login(self.user_normal)
+        for is_enabled in [True, False]:
+            with (
+                self.subTest(add_war_targets=is_enabled),
+                patch(MODULE_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", is_enabled),
+            ):
+                # when
+                response = self.client.get(reverse("standingssync:characters"))
+                # then
+                self.assertContains(response, f'href="{reverse("standingssync:wars")}"')
 
     def test_user_can_remove_own_sync_char(self):
         # given
@@ -533,32 +555,6 @@ class TestAddAllianceManager(NoSocketsTestCase):
     #     self.assertFalse(mock_tasks.run_manager_sync.delay.called)
     #     self.assertFalse(SyncManager.objects.exists())
 
-    def test_should_sync_wars_when_adding_alliance_char_and_feature_enabled(
-        self, mock_messages, mock_tasks
-    ):
-        # given
-        user = UserMainManagerFactory()
-
-        # when
-        with patch(MODULE_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True):
-            self.make_request(user)
-
-        # then
-        self.assertTrue(mock_tasks.sync_all_wars.delay.called)
-
-    def test_should_not_sync_wars_when_adding_alliance_char_and_feature_disabled(
-        self, mock_messages, mock_tasks
-    ):
-        # given
-        user = UserMainManagerFactory()
-
-        # when
-        with patch(MODULE_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False):
-            self.make_request(user)
-
-        # then
-        self.assertFalse(mock_tasks.sync_all_wars.delay.called)
-
     def test_character_for_manager_must_be_alliance_member(
         self, mock_messages, mock_tasks
     ):
@@ -575,3 +571,128 @@ class TestAddAllianceManager(NoSocketsTestCase):
         self.assertTrue(mock_messages.warning.called)
         self.assertFalse(mock_tasks.run_manager_sync.delay.called)
         self.assertFalse(SyncManager.objects.exists())
+
+
+class TestWarsPage(NoSocketsTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.main = EveCharacterFactory()
+        cls.alt = EveCharacterFactory()
+        cls.no_alliance = EveCharacterFactory(alliance_id=None, alliance_name="")
+        cls.user = UserMainDefaultFactory(main_character__character=cls.main)
+        add_character_to_user(cls.user, cls.alt)
+        add_character_to_user(cls.user, cls.no_alliance)
+        cls.main_alliance = EveEntityAllianceFactory(id=cls.main.alliance_id)
+        cls.alt_alliance = EveEntityAllianceFactory(id=cls.alt.alliance_id)
+        cls.corporation = EveEntityCorporationFactory(id=cls.no_alliance.corporation_id)
+
+    def fetch_page(self):
+        self.client.force_login(self.user)
+        return self.client.get(reverse("standingssync:wars"))
+
+    def test_should_show_wars_of_all_own_organizations(self):
+        # given
+        started = now() - dt.timedelta(days=3)
+        wars = [
+            EveWarFactory(aggressor=self.main_alliance, declared=started),
+            EveWarFactory(defender=self.corporation, declared=started),
+            EveWarFactory(
+                allies=[EveEntityAllianceFactory(), self.alt_alliance], declared=started
+            ),
+        ]
+        other_user = UserMainDefaultFactory()
+        EveWarFactory(  # unrelated
+            aggressor=EveEntityAllianceFactory(
+                id=other_user.profile.main_character.alliance_id
+            ),
+            declared=started,
+        )
+        # when
+        response = self.fetch_page()
+        # then
+        self.assertCountEqual(
+            [row["defender"] for row in response.context["wars"]],
+            [war.defender for war in wars],
+        )
+        for entity in [self.main_alliance, self.corporation, self.alt_alliance]:
+            self.assertContains(response, f'class="fw-bold">{entity.name}</a>')
+        self.assertContains(response, ">You</span>", count=4)  # incl. legend
+
+    def test_should_show_shared_war_once_with_own_allies_first(self):
+        # given
+        other = EveEntityAllianceFactory(name="AAA")
+        EveWarFactory(
+            aggressor=self.main_alliance,
+            allies=[other, self.alt_alliance, self.corporation],
+        )
+        # when
+        response = self.fetch_page()
+        # then
+        (row,) = response.context["wars"]
+        self.assertEqual(row["allies"][-1], other)
+        self.assertCountEqual(row["allies"][:2], [self.alt_alliance, self.corporation])
+        self.assertContains(response, ">You</span>", count=4)  # incl. legend
+
+    def test_should_count_active_and_pending_wars(self):
+        # given
+        long_ago = now() - dt.timedelta(days=5)
+        params = {"aggressor": self.main_alliance}
+        EveWarFactory(declared=long_ago, **params)
+        EveWarFactory(declared=long_ago, retracted=now(), **params)
+        EveWarFactory(declared=now() - dt.timedelta(hours=1), **params)
+        EveWarFactory(  # finished recently
+            declared=long_ago, finished=now() - dt.timedelta(hours=1), **params
+        )
+        EveWarFactory(  # finished long ago
+            declared=long_ago, finished=now() - dt.timedelta(days=2), **params
+        )
+        # when
+        response = self.fetch_page()
+        # then
+        self.assertEqual(len(response.context["wars"]), 4)
+        self.assertContains(response, "[2 active, 1 pending]")
+
+    def test_should_show_page_when_user_has_no_wars(self):
+        # given
+        EveWarFactory()
+        # when
+        response = self.fetch_page()
+        # then
+        self.assertEqual(response.context["wars"], [])
+        self.assertContains(response, "[0 active, 0 pending]")
+
+    def test_should_show_hint_when_no_wars_have_been_loaded_yet(self):
+        text = "Wars have not been loaded yet"
+        # when/then
+        self.assertContains(self.fetch_page(), text)
+        EveWarEmptyFactory()  # known, but not loaded
+        self.assertContains(self.fetch_page(), text)
+        EveWarFactory()
+        self.assertNotContains(self.fetch_page(), text)
+
+    def test_should_explain_for_which_alliances_war_targets_are_synced(self):
+        for is_enabled, text in [
+            (True, "only synced to your characters for alliances that are configured"),
+            (False, "War targets are not synced"),
+        ]:
+            with (
+                self.subTest(is_enabled=is_enabled),
+                patch(MODULE_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", is_enabled),
+            ):
+                self.assertContains(self.fetch_page(), text)
+
+    def test_should_not_need_more_queries_for_more_wars(self):
+        # given
+        params = {"aggressor": self.main_alliance}
+        EveWarFactory(allies=[EveEntityAllianceFactory()], **params)
+        self.fetch_page()
+        with CaptureQueriesContext(connection) as before:
+            self.fetch_page()
+        for _ in range(5):
+            EveWarFactory(allies=EveEntityAllianceFactory.create_batch(2), **params)
+        # when
+        with CaptureQueriesContext(connection) as after:
+            self.fetch_page()
+        # then
+        self.assertEqual(len(after), len(before))

@@ -7,6 +7,8 @@ from eveuniverse.tests.testdata.factories_2 import (
     EveEntityCorporationFactory,
 )
 
+from standingssync.models import EveWar
+
 
 class TestTemplateTags(TestCase):
     def test_should_render_alliance_war_participant(self):
@@ -53,3 +55,35 @@ class TestTemplateTags(TestCase):
         result = template.render(context)
         # then
         self.assertIn("[NO DATA]", result)
+
+    def test_should_highlight_own_participants_only(self):
+        # given
+        template = Template("""
+            {% load standingssync %}
+            {% war_participant obj own_ids=own_ids %}
+            """)
+        obj = EveEntityAllianceFactory()
+        for own_ids, is_highlighted in [({obj.id}, True), ({obj.id + 1}, False)]:
+            with self.subTest(is_highlighted=is_highlighted):
+                # when
+                result = template.render(Context({"obj": obj, "own_ids": own_ids}))
+                # then
+                self.assertEqual("fw-bold" in result, is_highlighted)
+                self.assertEqual(">You</span>" in result, is_highlighted)
+
+    def test_should_render_war_state_icon(self):
+        # given
+        template = Template("{% load standingssync %}{% war_state_icon state %}")
+        icons = {
+            EveWar.State.PENDING: "fa-pause",
+            EveWar.State.ONGOING: "fa-play",
+            EveWar.State.CONCLUDING: "fa-play",
+            EveWar.State.RETRACTED: "fa-play",
+            EveWar.State.FINISHED: "fa-stop",
+        }
+        for state, icon in icons.items():
+            with self.subTest(state=state):
+                # when
+                result = template.render(Context({"state": state.value}))
+                # then
+                self.assertIn(icon, result)

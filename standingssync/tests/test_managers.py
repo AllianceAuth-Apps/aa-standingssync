@@ -184,6 +184,31 @@ class TestEveWarQueryset(NoSocketsTestCase):
         self.assertCountEqual(got, want)
 
 
+class TestEveWarQueryset_ParticipantWars(NoSocketsTestCase):
+    def test_should_return_wars_of_given_entities_once(self):
+        # given
+        entity_1, entity_2 = EveEntityAllianceFactory.create_batch(2)
+        war_aggressor = EveWarFactory(aggressor=entity_1)
+        war_defender = EveWarFactory(defender=entity_2)
+        war_ally = EveWarFactory(allies=[EveEntityAllianceFactory(), entity_1])
+        war_shared = EveWarFactory(aggressor=entity_1, allies=[entity_2])
+        EveWarFactory(allies=[EveEntityAllianceFactory()])  # unrelated
+        # when
+        result = EveWar.objects.participant_wars({entity_1.id, entity_2.id})
+        # then
+        self.assertCountEqual(
+            result, [war_aggressor, war_defender, war_ally, war_shared]
+        )
+
+    def test_should_return_nothing_when_no_entities_given(self):
+        # given
+        EveWarFactory()
+        # when
+        result = EveWar.objects.participant_wars(set())
+        # then
+        self.assertFalse(result.exists())
+
+
 class TestEveWarManager_ActiveWars(NoSocketsTestCase):
     def test_should_return_started_war_as_defender(self):
         # given
@@ -420,34 +445,3 @@ class TestSyncManagerManager_FilterForUser(NoSocketsTestCase):
         result = SyncManager.objects.filter_for_user(UserFactory())
         # then
         self.assertFalse(result.exists())
-
-
-class TestSyncManagerManager(NoSocketsTestCase):
-    def test_should_return_matching_sync_manager(self):
-        # given
-        user = UserMainDefaultFactory()
-        alliance = EveAllianceInfoFactory(
-            alliance_id=user.profile.main_character.alliance_id
-        )
-        sync_manager = SyncManagerFactory(alliance=alliance)
-        # when
-        result = SyncManager.objects.fetch_for_user(user)
-        # then
-        self.assertEqual(result, sync_manager)
-
-    def test_should_return_none_when_no_match(self):
-        # given
-        user = UserMainDefaultFactory()
-        SyncManagerFactory()
-        # when
-        result = SyncManager.objects.fetch_for_user(user)
-        # then
-        self.assertIsNone(result)
-
-    def test_should_return_none_when_user_has_no_main(self):
-        # given
-        user = UserFactory()
-        # when
-        result = SyncManager.objects.fetch_for_user(user)
-        # then
-        self.assertIsNone(result)

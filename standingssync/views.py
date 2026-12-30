@@ -3,7 +3,7 @@
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required, permission_required
-from django.db.models import Prefetch
+from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
@@ -145,8 +145,6 @@ def add_alliance_manager(request, token: Token):
             alliance=alliance, defaults={"character_ownership": character_ownership}
         )
         tasks.run_manager_sync.delay(sync_manager.pk)
-        if STANDINGSSYNC_ADD_WAR_TARGETS:
-            tasks.sync_all_wars.delay()
         messages.success(
             request,
             f"{sync_manager.character.character_name} "
@@ -245,54 +243,57 @@ def remove_character(request, alt_pk):
     return redirect("standingssync:characters")
 
 
+def _fetch_organization_ids(user: User) -> set[int]:
+    """Return IDs of all alliances and corporations the user has a character in."""
+    ids = user.character_ownerships.values_list(
+        "character__alliance_id", "character__corporation_id"
+    )
+    return {
+        organization_id for row in ids for organization_id in row if organization_id
+    }
+
+
+def _war_row(war: EveWar, organization_ids: set[int]) -> dict:
+    return {
+        "started": war.started,
+        "finished": war.finished,
+        "aggressor": war.aggressor,
+        "defender": war.defender,
+        # own organizations first, because wars can have many allies
+        "allies": sorted(
+            war.allies.all(), key=lambda o: (o.id not in organization_ids, o.name)
+        ),
+        "state": war.state,
+        "is_active": war.is_active,
+    }
+
+
 @login_required
 @permission_required("standingssync.add_syncedcharacter")
 def wars(request):
     """Render wars page."""
-    sync_manager = SyncManager.objects.fetch_for_user(request.user)
-    all_wars = []
-    if sync_manager:
-        query = (
-            EveWar.objects.current_wars()
-            .alliance_wars(alliance=sync_manager.alliance)
-            .prefetch_related(Prefetch("allies", to_attr="allies_sorted"))
-            .select_related("aggressor", "defender")
-            .annotate_state()
-            .annotate_is_active()
-            .order_by("-started")
-        )
-        for war in query:
-            allies = sorted(war.allies_sorted, key=lambda o: o.name)
-            all_wars.append(
-                {
-                    "declared": war.declared,
-                    "started": war.started,
-                    "finished": war.finished,
-                    "aggressor": war.aggressor,
-                    "defender": war.defender,
-                    "allies": allies,
-                    "state": war.state,
-                    "is_active": war.is_active,
-                }
-            )
-
+    organization_ids = _fetch_organization_ids(request.user)
+    query = (
+        EveWar.objects.current_wars()
+        .participant_wars(organization_ids)
+        .prefetch_related("allies")
+        .select_related("aggressor", "defender")
+        .annotate_state()
+        .annotate_is_active()
+        .order_by("-started")
+    )
+    all_wars = [_war_row(war, organization_ids) for war in query]
     context = {
         "page_title": _("Current Wars"),
-        "alliance": "Not configured",
         "wars": all_wars,
-        "war_count": "?",
-        "active_wars_count": None,
+        "organization_ids": organization_ids,
+        "active_wars_count": sum(1 for obj in all_wars if obj["is_active"]),
+        "pending_wars_count": sum(
+            1 for obj in all_wars if obj["state"] == EveWar.State.PENDING
+        ),
         "State": EveWar.State,
+        "has_loaded_wars": EveWar.objects.non_empty().exists(),
     }
-
-    if sync_manager:
-        context.update(
-            {
-                "alliance": sync_manager.alliance,
-                "war_count": len(all_wars),
-                "active_wars_count": sum(1 for obj in all_wars if obj["is_active"]),
-            }
-        )
 
     return render(request, "standingssync/wars.html", common_context(context))
 

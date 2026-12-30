@@ -38,26 +38,11 @@ class TestRunRegularSync(NoSocketsTestCase):
     def setUp(self):
         cache.clear()
 
-    def test_should_not_sync_wars_if_disabled(
-        self, mock_update_all_wars, mock_run_manager_sync
-    ):
-        # when
-        with (
-            patch(TASKS_PATH + ".is_esi_online", lambda: True),
-            patch(TASKS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False),
-        ):
-            tasks.run_regular_sync()
-        # then
-        self.assertFalse(mock_update_all_wars.apply_async.called)
-
     def test_should_start_all_tasks(self, mock_update_all_wars, mock_run_manager_sync):
         # given
         sync_manager = SyncManagerFactory(user=self.user)
         # when
-        with (
-            patch(TASKS_PATH + ".is_esi_online", lambda: True),
-            patch(TASKS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True),
-        ):
+        with patch(TASKS_PATH + ".is_esi_online", lambda: True):
             tasks.run_regular_sync()
         # then
         self.assertTrue(mock_update_all_wars.apply_async.called)

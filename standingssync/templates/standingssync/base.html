@@ -14,14 +14,11 @@
             {% translate 'My Characters' %}
         </a>
     </li>
-    {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-        <li class="nav-item">
-            <a class="nav-link {% navactive request 'standingssync:wars' %}" href="{% url 'standingssync:wars' %}">
-                {% translate 'Current Wars' %}
-            </a>
-        </li>
-
-    {% endif %}
+    <li class="nav-item">
+        <a class="nav-link {% navactive request 'standingssync:wars' %}" href="{% url 'standingssync:wars' %}">
+            {% translate 'Current Wars' %}
+        </a>
+    </li>
 
 {% endblock header_nav_collapse_left %}
 

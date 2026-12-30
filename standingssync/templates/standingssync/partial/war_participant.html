@@ -1,6 +1,7 @@
 {% if has_data %}
     <img src="{{ icon_url }}" alt="" height="{{ icon_size }}" width="{{ icon_size }}">&nbsp;
-    <a href="{{ profile_url }}" target="_blank">{{ name }}</a>
+    <a href="{{ profile_url }}" target="_blank"{% if is_own %} class="fw-bold"{% endif %}>{{ name }}</a>
+    {% if is_own %}<span class="badge text-bg-secondary">You</span>{% endif %}
 {% else %}
     [NO DATA]
 {% endif %}
