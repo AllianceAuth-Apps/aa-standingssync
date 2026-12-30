@@ -17,6 +17,9 @@
     <li class="nav-item">
         <a class="nav-link {% navactive request 'standingssync:wars' %}" href="{% url 'standingssync:wars' %}">
             {% translate 'Current Wars' %}
+            {% if war_counts.total %}
+                <span class="badge text-bg-danger" title="{{ war_counts.active }} active, {{ war_counts.pending }} pending">{{ war_counts.total }}</span>
+            {% endif %}
         </a>
     </li>
 

@@ -3,7 +3,6 @@
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required, permission_required
-from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
@@ -22,6 +21,7 @@ from standingssync.app_settings import (
     STANDINGSSYNC_WAR_TARGETS_LABEL_NAME,
 )
 from standingssync.constants import MAX_CHARACTER_CONTACTS
+from standingssync.helpers import fetch_organization_ids
 from standingssync.models import EveWar, SyncedCharacter, SyncManager
 
 logger = get_extension_logger(__name__)
@@ -29,12 +29,13 @@ logger = get_extension_logger(__name__)
 MY_DATETIME_FORMAT = "Y-M-d H:i"
 
 
-def common_context(ctx: dict) -> dict:
+def common_context(request, ctx: dict) -> dict:
     """Return common context used by several views."""
     result = {
         "DATEFORMAT": MY_DATETIME_FORMAT,
         "STANDINGSSYNC_ADD_WAR_TARGETS": STANDINGSSYNC_ADD_WAR_TARGETS,
         "STANDINGSSYNC_REPLACE_CONTACTS": STANDINGSSYNC_REPLACE_CONTACTS,
+        "war_counts": EveWar.objects.count_for_user(request.user),
     }
     result.update(ctx)
     return result
@@ -118,7 +119,9 @@ def characters(request):
         "war_targets_label_name": STANDINGSSYNC_WAR_TARGETS_LABEL_NAME,
     }
 
-    return render(request, "standingssync/characters.html", common_context(context))
+    return render(
+        request, "standingssync/characters.html", common_context(request, context)
+    )
 
 
 @login_required
@@ -243,16 +246,6 @@ def remove_character(request, alt_pk):
     return redirect("standingssync:characters")
 
 
-def _fetch_organization_ids(user: User) -> set[int]:
-    """Return IDs of all alliances and corporations the user has a character in."""
-    ids = user.character_ownerships.values_list(
-        "character__alliance_id", "character__corporation_id"
-    )
-    return {
-        organization_id for row in ids for organization_id in row if organization_id
-    }
-
-
 def _war_row(war: EveWar, organization_ids: set[int]) -> dict:
     return {
         "started": war.started,
@@ -272,7 +265,7 @@ def _war_row(war: EveWar, organization_ids: set[int]) -> dict:
 @permission_required("standingssync.add_syncedcharacter")
 def wars(request):
     """Render wars page."""
-    organization_ids = _fetch_organization_ids(request.user)
+    organization_ids = fetch_organization_ids(request.user)
     query = (
         EveWar.objects.current_wars()
         .participant_wars(organization_ids)
@@ -287,15 +280,11 @@ def wars(request):
         "page_title": _("Current Wars"),
         "wars": all_wars,
         "organization_ids": organization_ids,
-        "active_wars_count": sum(1 for obj in all_wars if obj["is_active"]),
-        "pending_wars_count": sum(
-            1 for obj in all_wars if obj["state"] == EveWar.State.PENDING
-        ),
         "State": EveWar.State,
         "has_loaded_wars": EveWar.objects.non_empty().exists(),
     }
 
-    return render(request, "standingssync/wars.html", common_context(context))
+    return render(request, "standingssync/wars.html", common_context(request, context))
 
 
 @login_required

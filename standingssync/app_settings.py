@@ -31,6 +31,13 @@ When not enabled the app will not sync alliance contacts.
 This feature can be used together with `STANDINGSSYNC_ADD_WAR_TARGETS`.
 """
 
+STANDINGSSYNC_SIDEBAR_WAR_BADGE_ENABLED = clean_setting(
+    "STANDINGSSYNC_SIDEBAR_WAR_BADGE_ENABLED", True
+)
+"""Whether to show the number of active and pending wars of a user
+as badge in the sidebar.
+"""
+
 STANDINGSSYNC_SYNC_TIMEOUT = clean_setting("STANDINGSSYNC_SYNC_TIMEOUT", 180)  # 3 hours
 """Duration in minutes after which a delayed sync for managers and characters
 is reported as down. This value should be aligned with the frequency of the sync task.

@@ -3,7 +3,10 @@ from unittest.mock import MagicMock, patch
 
 from django.utils.timezone import now
 from eveuniverse.models import EveEntity
-from eveuniverse.tests.testdata.factories_2 import EveEntityAllianceFactory
+from eveuniverse.tests.testdata.factories_2 import (
+    EveEntityAllianceFactory,
+    EveEntityCorporationFactory,
+)
 
 from app_utils.testdata_factories import (
     EveAllianceInfoFactory,
@@ -207,6 +210,54 @@ class TestEveWarQueryset_ParticipantWars(NoSocketsTestCase):
         result = EveWar.objects.participant_wars(set())
         # then
         self.assertFalse(result.exists())
+
+
+class TestEveWarManager_CountForUser(NoSocketsTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.user = UserMainDefaultFactory()
+        main = cls.user.profile.main_character
+        cls.alliance = EveEntityAllianceFactory(id=main.alliance_id)
+        cls.corporation = EveEntityCorporationFactory(id=main.corporation_id)
+
+    def test_should_count_unfinished_wars_only(self):
+        # given
+        long_ago = now() - dt.timedelta(days=5)
+        params = {"aggressor": self.alliance}
+        EveWarFactory(declared=long_ago, **params)  # ongoing
+        EveWarFactory(declared=long_ago, retracted=now(), **params)
+        EveWarFactory(  # concluding
+            declared=long_ago, finished=now() + dt.timedelta(hours=1), **params
+        )
+        EveWarFactory(declared=now() - dt.timedelta(hours=1), **params)  # pending
+        EveWarFactory(  # finished recently
+            declared=long_ago, finished=now() - dt.timedelta(hours=1), **params
+        )
+        EveWarFactory(declared=long_ago)  # unrelated
+        # when
+        result = EveWar.objects.count_for_user(self.user)
+        # then
+        self.assertEqual((result.active, result.pending, result.total), (3, 1, 4))
+
+    def test_should_count_shared_war_once(self):
+        # given
+        EveWarFactory(
+            declared=now() - dt.timedelta(days=5),
+            allies=[EveEntityAllianceFactory(), self.alliance, self.corporation],
+        )
+        # when
+        result = EveWar.objects.count_for_user(self.user)
+        # then
+        self.assertEqual(result.total, 1)
+
+    def test_should_return_zero_when_user_has_no_characters(self):
+        # given
+        EveWarFactory(declared=now() - dt.timedelta(days=5))
+        # when
+        result = EveWar.objects.count_for_user(UserFactory())
+        # then
+        self.assertEqual(result.total, 0)
 
 
 class TestEveWarManager_ActiveWars(NoSocketsTestCase):
