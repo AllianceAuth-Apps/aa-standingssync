@@ -52,8 +52,13 @@ class _SyncBaseModel(models.Model):
 
     def record_successful_sync(self):
         """Record date & time of a successful sync."""
-        self.last_sync_at = now()
-        self.save()
+        self._update_fields(last_sync_at=now())
+
+    def _update_fields(self, **values):
+        """Update fields without recreating the object if it was deleted meanwhile."""
+        for name, value in values.items():
+            setattr(self, name, value)
+        type(self).objects.filter(pk=self.pk).update(**values)
 
 
 class SyncManager(_SyncBaseModel):
@@ -405,8 +410,7 @@ class SyncedCharacter(_SyncBaseModel):
         """Update info about WT label if it has changed."""
         has_wt_label = current_contacts.war_target_label_id() is not None
         if has_wt_label != self.has_war_targets_label:
-            self.has_war_targets_label = has_wt_label
-            self.save()
+            self._update_fields(has_war_targets_label=has_wt_label)
 
     def _has_sync_permissions(self) -> bool:
         if not self.character_ownership.user.has_perm(

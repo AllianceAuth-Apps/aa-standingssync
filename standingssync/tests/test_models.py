@@ -1519,6 +1519,29 @@ class TestSyncCharacter_RunSync_Deactivation(NoSocketsTestCase):
         self.assertIs(result, False)
         self.assertFalse(SyncedCharacter.objects.filter(pk=sc.pk).exists())
 
+    def test_should_not_restore_character_that_was_removed_during_its_sync(
+        self, mock_esi_api, mock_notify
+    ):
+        # the character is saved after fetching labels and at the end of the sync
+        for method in ["fetch_character_contacts", "add_character_contacts"]:
+            with self.subTest(removed_during=method):
+                # given
+                sc = self.make_synced_character()
+                rows = SyncedCharacter.objects.filter(pk=sc.pk)
+                EsiCharacterContactsStub.create(sc.character_id, mock_esi_api)
+                esi_method = getattr(mock_esi_api, method)
+
+                def remove_character(*args, rows=rows, esi_method=esi_method):
+                    rows.delete()
+                    return esi_method(*args)
+
+                setattr(mock_esi_api, method, remove_character)
+                # when
+                sc.run_sync()
+                # then
+                self.assertFalse(rows.exists())
+                self.assertFalse(mock_notify.called)
+
 
 class TestSyncCharacter_IsSyncFresh(NoSocketsTestCase):
     def test_should_report_sync_as_ok(self):
