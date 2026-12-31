@@ -492,7 +492,7 @@ class TestCharactersPage(NoSocketsTestCase):
         self.assertTrue(row_a["is_sync_pending"])
         self.assertFalse(row_b["is_sync_pending"])
         self.assertContains(response, "Sync pending", count=1)
-        self.assertContains(response, "<td>0</td>", count=2, html=True)  # alliance B
+        self.assertContains(response, ">0</td>", count=2)  # alliance B
 
     def test_should_show_own_synced_characters_with_their_alliance(self):
         # given
@@ -741,7 +741,7 @@ class TestWarsPage(NoSocketsTestCase):
         response = self.fetch_page()
         # then
         self.assertEqual(len(response.context["wars"]), 4)
-        self.assertContains(response, "[2 active, 1 pending]")
+        self.assertEqual(response.context["war_counts"], (2, 1))  # active, pending
 
     def test_should_show_page_when_user_has_no_wars(self):
         # given
@@ -750,7 +750,7 @@ class TestWarsPage(NoSocketsTestCase):
         response = self.fetch_page()
         # then
         self.assertEqual(response.context["wars"], [])
-        self.assertContains(response, "[0 active, 0 pending]")
+        self.assertContains(response, "No current wars")
 
     def test_should_show_hint_when_no_wars_have_been_loaded_yet(self):
         text = "Wars have not been loaded yet"
@@ -760,17 +760,6 @@ class TestWarsPage(NoSocketsTestCase):
         self.assertContains(self.fetch_page(), text)
         EveWarFactory()
         self.assertNotContains(self.fetch_page(), text)
-
-    def test_should_explain_for_which_alliances_war_targets_are_synced(self):
-        for is_enabled, text in [
-            (True, "only synced to your characters for alliances that are configured"),
-            (False, "War targets are not synced"),
-        ]:
-            with (
-                self.subTest(is_enabled=is_enabled),
-                patch(MODULE_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", is_enabled),
-            ):
-                self.assertContains(self.fetch_page(), text)
 
     def test_should_not_need_more_queries_for_more_wars(self):
         # given

@@ -5,84 +5,87 @@
 
 {% block details %}
     <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0">{% translate 'Current Wars' %}</h5>
+        </div>
         <div class="card-body">
-            <h5 class="card-title">Wars of your alliances and corporations [{{ war_counts.active }} active, {{ war_counts.pending }} pending]</h5>
             {% if not has_loaded_wars %}
                 <p class="text-warning">
                     <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
                     Wars have not been loaded yet. Please check back later.
                 </p>
-            {% endif %}
-            <table class="table table-striped w-100" id="tab-active-wars">
-                <thead>
-                    <tr>
-                        <th></th>
-                        <th>Start</th>
-                        <th>Aggressor</th>
-                        <th>Defender</th>
-                        <th>Allies</th>
-                        <th>Finish</th>
-                        <th>Active</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for war in wars %}
+            {% elif not wars %}
+                <p class="text-info">
+                    <i class="fas fa-info-circle" aria-hidden="true"></i>
+                    No current wars.
+                </p>
+            {% else %}
+                <table class="table table-striped w-100" id="tab-active-wars">
+                    <thead>
                         <tr>
-                            <td data-sort="{{ war.state }}">
-                                {% war_state_icon war.state %}
-                            </td>
-                            <td data-sort="{{ war.started.isoformat }}" class="text-nowrap">
-                                <span title="{{ war.started|date:DATEFORMAT }}">
-                                    {{ war.started|naturaltime }}
-                                </span>
-                            </td>
-                            <td data-sort="{{ war.aggressor }}">
-                                {% war_participant war.aggressor own_ids=organization_ids %}
-                            </td>
-                            <td data-sort="{{ war.defender }}">
-                                {% war_participant war.defender own_ids=organization_ids %}
-                            </td>
-                            <td>
-                                {% for ally in war.allies %}
-                                    {% war_participant ally own_ids=organization_ids %}<br>
-                                {% empty %}
-                                    -
-                                {% endfor %}
-                            </td>
-                            <td data-sort="{{ war.finished.isoformat }}" class="text-nowrap">
-                                {% if war.finished %}
-                                    <span title="{{ war.finished|date:DATEFORMAT }}">
-                                        {{ war.finished|naturaltime }}
-                                    </span>
-                                {% else %}
-                                    -
-                                {% endif %}
-                            </td>
-                            <td>
-                                {% if war.is_active %}yes{% else %}no{% endif %}
-                            </td>
+                            <th></th>
+                            <th>Start</th>
+                            <th>Aggressor</th>
+                            <th>Defender</th>
+                            <th>Allies</th>
+                            <th>Finish</th>
+                            <th>Active</th>
                         </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            <p class="text-muted mt-3 mb-0">
+                    </thead>
+                    <tbody>
+                        {% for war in wars %}
+                            <tr>
+                                <td data-sort="{{ war.state }}">
+                                    {% war_state_icon war.state %}
+                                </td>
+                                <td data-sort="{{ war.started.isoformat }}" class="text-nowrap">
+                                    <span title="{{ war.started|date:DATEFORMAT }}">
+                                        {{ war.started|naturaltime }}
+                                    </span>
+                                </td>
+                                <td data-sort="{{ war.aggressor }}">
+                                    {% war_participant war.aggressor own_ids=organization_ids %}
+                                </td>
+                                <td data-sort="{{ war.defender }}">
+                                    {% war_participant war.defender own_ids=organization_ids %}
+                                </td>
+                                <td>
+                                    {% for ally in war.allies %}
+                                        {% war_participant ally own_ids=organization_ids %}<br>
+                                    {% empty %}
+                                        -
+                                    {% endfor %}
+                                </td>
+                                <td data-sort="{{ war.finished.isoformat }}" class="text-nowrap">
+                                    {% if war.finished %}
+                                        <span title="{{ war.finished|date:DATEFORMAT }}">
+                                            {{ war.finished|naturaltime }}
+                                        </span>
+                                    {% else %}
+                                        -
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if war.is_active %}yes{% else %}no{% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            {% endif %}
+        </div>
+        <div class="card-footer">
+            <p class="text-muted mb-0">
                 {% war_state_icon State.PENDING %}&nbsp;&nbsp;Pending war
                 &nbsp;&nbsp;&nbsp;
                 {% war_state_icon State.ONGOING %}&nbsp;&nbsp;Active war
                 &nbsp;&nbsp;&nbsp;
                 {% war_state_icon State.FINISHED %}&nbsp;&nbsp;Finished war
                 &nbsp;&nbsp;&nbsp;
-                <span class="badge text-bg-secondary">You</span>&nbsp;&nbsp;Your alliance or corporation
+                <span class="badge text-bg-secondary border border-light">You</span>&nbsp;&nbsp;Your alliance or corporation
             </p>
         </div>
     </div>
-    <p class="text-muted mt-3">
-        {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-            War targets are only synced to your characters for alliances that are configured for sync.
-        {% else %}
-            War targets are not synced to your characters, because this feature is disabled.
-        {% endif %}
-    </p>
 {% endblock %}
 
 {% block extra_javascript %}

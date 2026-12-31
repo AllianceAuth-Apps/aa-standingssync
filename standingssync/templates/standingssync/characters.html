@@ -5,18 +5,20 @@
 {% block details %}
 
     <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0">{% translate 'Alliances for Sync' %}</h5>
+        </div>
         <div class="card-body">
-            <h5 class="card-title">{% translate 'Alliances for Sync' %}</h5>
             {% if alliances %}
                 <table class="table table-striped" id="tab_alliances">
                     <thead>
                         <tr>
                             <th>Alliance</th>
                             {% if STANDINGSSYNC_REPLACE_CONTACTS %}
-                                <th>Contacts</th>
+                                <th class="text-end">Contacts</th>
                             {% endif %}
                             {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-                                <th>War Targets</th>
+                                <th class="text-end">War Targets</th>
                             {% endif %}
                             <th></th>
                         </tr>
@@ -42,10 +44,10 @@
                                     {% endif %}
                                 </td>
                                 {% if STANDINGSSYNC_REPLACE_CONTACTS %}
-                                    <td>{% if alliance.is_sync_pending %}-{% else %}{{ alliance.contacts_count }}{% endif %}</td>
+                                    <td class="text-end">{% if alliance.is_sync_pending %}-{% else %}{{ alliance.contacts_count }}{% endif %}</td>
                                 {% endif %}
                                 {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-                                    <td>{% if alliance.is_sync_pending %}-{% else %}{{ alliance.war_targets_count }}{% endif %}</td>
+                                    <td class="text-end">{% if alliance.is_sync_pending %}-{% else %}{{ alliance.war_targets_count }}{% endif %}</td>
                                 {% endif %}
                                 <td class="text-end">
                                     <a class="btn btn-success text-nowrap"
@@ -66,8 +68,10 @@
     <br>
 
     <div class="card">
+        <div class="card-header">
+            <h5 class="mb-0">{% translate 'Synced Characters' %}</h5>
+        </div>
         <div class="card-body">
-            <h5 class="card-title">{% translate 'Your Synced Characters' %}</h5>
             {% if synced_characters %}
                 <table class="table table-striped" id="tab_standingssync">
                     <thead>
@@ -134,37 +138,25 @@
                 <p class="text-muted">None</p>
             {% endif %}
         </div>
-    </div>
-
-    <div class="card border-warning mt-4">
-        <div class="card-body">
-            <h3>Read Me First</h3>
-            <p>Once activated this app will automatically update the personal contacts of your synced characters. You can sync with every configured alliance that one of your characters is a member of. Each character can only sync with one alliance and must not be a member of that alliance.</p>
-            <p>When sync ends for a character, its synced contacts stay on the character. Please remove them in game if you no longer need them.</p>
-
-            <h4>Alliance Contacts</h4>
-            {% if STANDINGSSYNC_REPLACE_CONTACTS %}
-                <p>
-                    All personal contacts will be replaced with alliance contacts allowing you to see alliance standings on your synced characters.
-                </p>
-                <p class="text-warning">
-                    <i class="fas fa-exclamation-triangle"></i>
-                    You will lose all personal contacts on your synced characters.
-                </p>
-            {% else %}
-                <p class="text-secondary">Feature disabled</p>
-            {% endif %}
-
-            <h4>War Targets</h4>
-            {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
-                <p>Adds current alliance war targets as personal contacts with -10 standing to your synced characters. If the contact already exists it will be overwritten. War targets can be distinguished by having the war targets contact label.</p>
-                <p class="text-info">
-                    <i class="fas fa-info-circle"></i>
-                    Please make sure to create a contact label with the name "{{ war_targets_label_name }}" on all your synced characters.
-                </p>
-            {% else %}
-                <p class="text-secondary">Feature disabled</p>
-            {% endif %}
+        <div class="card-footer">
+            <p>Your synced characters get their personal contacts from an alliance and are updated automatically.</p>
+            <ul class="mb-0">
+                <li>Each character can sync with one alliance, but not with its own.</li>
+                {% if STANDINGSSYNC_REPLACE_CONTACTS %}
+                    <li class="text-warning">
+                        <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                        <strong>All personal contacts on your synced characters will be replaced with the alliance contacts.</strong>
+                    </li>
+                {% endif %}
+                {% if STANDINGSSYNC_ADD_WAR_TARGETS %}
+                    <li>
+                        War targets are added with -10 standing{% if STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING %}, and targets of pending wars with -5{% endif %}.
+                        {% if not STANDINGSSYNC_REPLACE_CONTACTS %}Existing contacts are overwritten.{% endif %}
+                    </li>
+                    <li>War targets are marked with the contact label "{{ war_targets_label_name }}", which must be created manually on each character.</li>
+                {% endif %}
+                <li>When sync ends, the contacts stay on the character and must be removed manually.</li>
+            </ul>
         </div>
     </div>
 

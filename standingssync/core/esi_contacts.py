@@ -282,7 +282,8 @@ class EsiContactsContainer:
         When unmask_war_targets is True, prune will remove contacts shadowing
         the standing of war targets:
         - characters belonging to a war target with different standings
-        - corporations belonging to a war target with different standings
+        - corporations belonging to a war target with different standings,
+          except active war targets belonging to a pending war target
 
         When compress_contacts is True, prune will also remove contacts
         which are unnecessary to calculate their effective standing:
@@ -345,7 +346,13 @@ class EsiContactsContainer:
             obj = corporations[corporation_id]
             alliance = alliances.get(obj.alliance_id) if obj.alliance_id else None
 
-            if unmask_war_targets and alliance and alliance.is_war_target:
+            if (
+                unmask_war_targets
+                and alliance
+                and alliance.is_war_target
+                # an active war target must not be shown as a pending one
+                and not (obj.is_war_target and obj.standing < alliance.standing)
+            ):
                 del corporations[corporation_id]
                 continue
 
