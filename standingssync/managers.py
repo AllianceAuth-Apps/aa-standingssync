@@ -112,6 +112,12 @@ class EveWarQuerySet(models.QuerySet):  # noqa: D101
         ).distinct()
         return qs
 
+    def pending_wars(self) -> models.QuerySet:
+        """Add filter for wars that are declared, but have not started yet."""
+        return self.filter(
+            Q(started__gt=now()) & (Q(finished__gt=now()) | Q(finished__isnull=True))
+        )
+
     def alliance_wars(self, alliance: EveAllianceInfo) -> models.QuerySet:
         """Include wars where a given alliance is participating only."""
         return self.participant_wars([alliance.alliance_id])
@@ -183,9 +189,26 @@ class EveWarManagerBase(models.Manager):  # noqa: D101
     def alliance_war_targets(
         self, alliance: EveAllianceInfo
     ) -> models.QuerySet[EveEntity]:
-        """Identify current war targets of on alliance."""
+        """Identify current war targets of an alliance."""
+        war_target_ids = self._war_target_ids(
+            alliance, self.alliance_wars(alliance).active_wars()
+        )
+        return EveEntity.objects.filter(id__in=war_target_ids)
+
+    def alliance_pending_war_targets(
+        self, alliance: EveAllianceInfo
+    ) -> models.QuerySet[EveEntity]:
+        """Identify war targets of an alliance, which are in pending wars only."""
+        wars = self.alliance_wars(alliance)
+        pending_ids = self._war_target_ids(alliance, wars.pending_wars())
+        active_ids = self._war_target_ids(alliance, wars.active_wars())
+        return EveEntity.objects.filter(id__in=pending_ids - active_ids)
+
+    @staticmethod
+    def _war_target_ids(alliance: EveAllianceInfo, wars: models.QuerySet) -> set[int]:
+        """Return IDs of all opponents of an alliance in the given wars."""
         war_target_ids = set()
-        for war in self.alliance_wars(alliance).active_wars():
+        for war in wars:
             # case 1 alliance is aggressor
             if war.aggressor_id == alliance.alliance_id:
                 war_target_ids.add(war.defender_id)
@@ -199,7 +222,7 @@ class EveWarManagerBase(models.Manager):  # noqa: D101
             if war.allies.filter(id=alliance.alliance_id).exists():
                 war_target_ids.add(war.aggressor_id)
 
-        return EveEntity.objects.filter(id__in=war_target_ids)
+        return war_target_ids
 
     def sync_known_wars(self):
         """Synchronizes which wars are known. Wars are known if they have an ID."""

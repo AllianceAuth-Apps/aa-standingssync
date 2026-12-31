@@ -51,6 +51,9 @@ class EveWarFactory(
 
     class Params:
         is_finished = factory.Trait(finished=now())
+        is_pending = factory.Trait(
+            declared=factory.LazyFunction(lambda: now() - dt.timedelta(hours=1))
+        )
 
     id = factory.Sequence(lambda n: 1 + n)
     aggressor = factory.SubFactory(EveEntityAllianceFactory)

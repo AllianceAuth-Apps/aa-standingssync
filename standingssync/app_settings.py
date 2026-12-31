@@ -86,6 +86,14 @@ This is an optimization to avoid having to fetch >700K wars from ESI.
 :private:
 """
 
+STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING = clean_setting(
+    "STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING", False
+)
+"""Whether war targets also include the targets of pending wars.
+These are added with standing = -5 instead of -10.
+Only has an effect when `STANDINGSSYNC_ADD_WAR_TARGETS` is enabled.
+"""
+
 STANDINGSSYNC_WAR_TARGETS_LABEL_NAME = clean_setting(
     "STANDINGSSYNC_WAR_TARGETS_LABEL_NAME", "WAR TARGETS"
 )

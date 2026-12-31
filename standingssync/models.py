@@ -20,8 +20,9 @@ from standingssync.app_settings import (
     STANDINGSSYNC_REPLACE_CONTACTS,
     STANDINGSSYNC_STORE_ESI_CONTACTS_ENABLED,
     STANDINGSSYNC_SYNC_TIMEOUT,
+    STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING,
 )
-from standingssync.constants import STANDING_TERRIBLE
+from standingssync.constants import STANDING_BAD, STANDING_TERRIBLE
 from standingssync.core import esi_api
 from standingssync.core.esi_contacts import EsiContact, EsiContactsContainer
 from standingssync.helpers import store_json
@@ -220,19 +221,32 @@ class SyncManager(_SyncBaseModel):
         return token
 
     def _add_war_targets(self, contacts: EsiContactsContainer) -> set[int]:
-        """Add war targets to contacts (if enabled).
+        """Add active and pending war targets to contacts (if enabled).
 
         Returns contact IDs of war targets.
         """
         if not STANDINGSSYNC_ADD_WAR_TARGETS:
             return set()
 
-        war_targets = EveWar.objects.alliance_war_targets(self.alliance)
+        # pending first, so that wars starting in between are not missed
+        war_targets = []
+        if STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING:
+            war_targets += [
+                (war_target, STANDING_BAD)
+                for war_target in EveWar.objects.alliance_pending_war_targets(
+                    self.alliance
+                )
+            ]
+        war_targets += [
+            (war_target, STANDING_TERRIBLE)
+            for war_target in EveWar.objects.alliance_war_targets(self.alliance)
+        ]
+
         war_target_ids = set()
-        for war_target in war_targets:
+        for war_target, standing in war_targets:
             try:
                 wt = EsiContact.from_eve_entity(
-                    war_target, standing=STANDING_TERRIBLE, is_war_target=True
+                    war_target, standing=standing, is_war_target=True
                 )
                 contacts.add_contact(wt)
             except ValueError:  # eve_entity has no category

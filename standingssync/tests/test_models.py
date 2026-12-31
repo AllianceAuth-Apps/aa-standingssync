@@ -327,6 +327,31 @@ class TestSyncManager_RunSync(NoSocketsTestCase):
         self.assertEqual(contact.standing, -10.0)
         self.assertTrue(contact.is_war_target)
 
+    @patch(MODELS_PATH + ".STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING", True)
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True)
+    def test_should_update_standing_when_pending_war_has_started(self, mock_esi_api):
+        # given
+        mock_esi_api.fetch_alliance_contacts.return_value = []
+        sm = SyncManagerFactory(user=self.user)
+        war = EveWarFactory(
+            defender=EveEntityAllianceFactory(id=self.my_alliance_id), is_pending=True
+        )
+        sm.run_sync()
+        contact: EveContact = sm.contacts.get(eve_entity_id=war.aggressor_id)
+        self.assertEqual(contact.standing, -5.0)
+        self.assertTrue(contact.is_war_target)
+        war.started = now() - dt.timedelta(minutes=1)
+        war.save()
+
+        # when
+        was_updated = sm.run_sync()
+
+        # then
+        self.assertTrue(was_updated)
+        contact = sm.contacts.get(eve_entity_id=war.aggressor_id)
+        self.assertEqual(contact.standing, -10.0)
+        self.assertTrue(contact.is_war_target)
+
     def test_remove_outdated_war_target_contacts(self, mock_esi_api):
         # given
         mock_esi_api.fetch_alliance_contacts.return_value = []
@@ -835,6 +860,68 @@ class TestSyncManager_AddWarTargets(NoSocketsTestCase):
         # then
         self.assertSetEqual(alliance_contacts.contacts(), {defender})
         self.assertSetEqual(result, {defender.contact_id})
+
+    def test_should_add_pending_war_targets_when_enabled(self):
+        # given
+        sync_manager = SyncManagerFactory()
+        alliance_entity = EveEntityAllianceFactory(
+            id=sync_manager.alliance.alliance_id,
+            name=sync_manager.alliance.alliance_name,
+        )
+        active = EsiContact.from_eve_entity(
+            EveWarFactory(defender=alliance_entity).aggressor,
+            standing=-10,
+            is_war_target=True,
+        )
+        pending = EsiContact.from_eve_entity(
+            EveWarFactory(defender=alliance_entity, is_pending=True).aggressor,
+            standing=-5,
+            is_war_target=True,
+        )
+        cases = [
+            # (add_war_targets, add_pending_war_targets, want)
+            (True, True, {active, pending}),
+            (True, False, {active}),
+            (False, True, set()),
+        ]
+        for add_war_targets, add_pending, want in cases:
+            with (
+                self.subTest(war_targets=add_war_targets, pending=add_pending),
+                patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", add_war_targets),
+                patch(
+                    MODELS_PATH + ".STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING",
+                    add_pending,
+                ),
+            ):
+                contacts = EsiContactsContainer()
+                # when
+                result = sync_manager._add_war_targets(contacts)
+                # then
+                self.assertSetEqual(contacts.contacts(), want)
+                self.assertSetEqual(result, {o.contact_id for o in want})
+
+    @patch(MODELS_PATH + ".STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING", True)
+    @patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True)
+    def test_should_overwrite_existing_contact_with_pending_war_target(self):
+        for standing in (10, -10):
+            with self.subTest(standing=standing):
+                # given
+                sync_manager = SyncManagerFactory()
+                war = EveWarFactory(
+                    defender=EveEntityAllianceFactory(
+                        id=sync_manager.alliance.alliance_id
+                    ),
+                    is_pending=True,
+                )
+                contacts = EsiContactsContainer.from_esi_contacts(
+                    [EsiContact.from_eve_entity(war.aggressor, standing=standing)]
+                )
+                # when
+                sync_manager._add_war_targets(contacts)
+                # then
+                contact = contacts.contact_by_id(war.aggressor_id)
+                self.assertEqual(contact.standing, -5)
+                self.assertTrue(contact.is_war_target)
 
 
 class TestSyncManager_EffectiveStandingWithCharacter(NoSocketsTestCase):

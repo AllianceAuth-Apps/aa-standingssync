@@ -6,5 +6,8 @@ MAX_CHARACTER_CONTACTS = 1024
 STANDING_EXCELLENT = 10.0
 """Highest possible standing."""
 
+STANDING_BAD = -5.0
+"""Standing of pending war targets."""
+
 STANDING_TERRIBLE = -10.0
 """Lowest possible standing."""

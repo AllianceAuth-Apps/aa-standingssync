@@ -125,6 +125,55 @@ class TestEveWarManagerWarTargets(NoSocketsTestCase):
         self.assertSetEqual({obj.id for obj in result}, {aggressor.id})
 
 
+class TestEveWarManagerPendingWarTargets(NoSocketsTestCase):
+    def test_should_return_opponents_for_each_role(self):
+        # given
+        aggressor = EveEntityAllianceFactory()
+        defender = EveEntityAllianceFactory()
+        ally = EveEntityAllianceFactory()
+        EveWarFactory(
+            aggressor=aggressor, defender=defender, allies=[ally], is_pending=True
+        )
+        cases = [
+            ("aggressor", aggressor, {defender.id, ally.id}),
+            ("defender", defender, {aggressor.id}),
+            ("ally", ally, {aggressor.id}),
+        ]
+        for role, entity, want in cases:
+            with self.subTest(role=role):
+                alliance = EveAllianceInfoFactory(alliance_id=entity.id)
+                # when
+                result = EveWar.objects.alliance_pending_war_targets(alliance)
+                # then
+                self.assertSetEqual({obj.id for obj in result}, want)
+
+    def test_should_not_return_targets_of_active_wars(self):
+        # given
+        entity = EveEntityAllianceFactory()
+        opponent = EveEntityAllianceFactory()
+        EveWarFactory(aggressor=entity, defender=opponent)
+        EveWarFactory(aggressor=opponent, defender=entity, is_pending=True)
+        alliance = EveAllianceInfoFactory(alliance_id=entity.id)
+        # when
+        result = EveWar.objects.alliance_pending_war_targets(alliance)
+        # then
+        self.assertEqual(result.count(), 0)
+
+
+class TestEveWarQuerySet_PendingWars(NoSocketsTestCase):
+    def test_should_return_pending_wars_only(self):
+        # given
+        pending = EveWarFactory(is_pending=True)
+        EveWarFactory()  # active
+        EveWarFactory(is_finished=True)
+        EveWarFactory(is_pending=True, is_finished=True)
+        EveWarEmptyFactory()
+        # when
+        result = EveWar.objects.pending_wars()
+        # then
+        self.assertSetEqual(set(result), {pending})
+
+
 class TestEveWarQueryset(NoSocketsTestCase):
     def test_should_return_wars_of_alliance_only(self):
         # given
