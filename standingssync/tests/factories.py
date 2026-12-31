@@ -147,20 +147,15 @@ class SyncedCharacterFactory(
 
     @factory.lazy_attribute
     def character_ownership(self):
+        # an alt outside the alliance, while the main is a member
         if not self.user:
             character = EveCharacterFactory(corporation__alliance=self.manager.alliance)
             user = UserMainDefaultFactory(main_character__character=character)
-            return user.profile.main_character.character_ownership  # type: ignore
+            return add_character_to_user(
+                user, EveCharacterFactory(), scopes=SyncedCharacter.get_esi_scopes()
+            )
 
         return self.user.profile.main_character.character_ownership  # type: ignore
-
-    @factory.post_generation
-    def create_alt(self, create, extracted, **kwargs):
-        if not create or extracted is not True:
-            return
-
-        alt = EveCharacterFactory()
-        add_character_to_user(self.character_ownership.user, alt)
 
 
 class EveContactFactory(

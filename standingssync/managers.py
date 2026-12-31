@@ -1,8 +1,9 @@
 """Managers for standingssync."""
 
 import datetime as dt
-from collections import defaultdict
-from typing import Any
+from collections import Counter, defaultdict
+from collections.abc import Iterable
+from typing import Any, NamedTuple
 
 from django.contrib.auth.models import User
 from django.db import models
@@ -14,6 +15,7 @@ from allianceauth.eveonline.models import EveAllianceInfo
 from allianceauth.services.hooks import get_extension_logger
 
 from standingssync.core import esi_api
+from standingssync.helpers import fetch_organization_ids
 
 logger = get_extension_logger(__name__)
 
@@ -112,14 +114,15 @@ class EveWarQuerySet(models.QuerySet):  # noqa: D101
 
     def alliance_wars(self, alliance: EveAllianceInfo) -> models.QuerySet:
         """Include wars where a given alliance is participating only."""
-        qs = (
-            self.filter(
-                Q(aggressor_id=alliance.alliance_id)
-                | Q(defender_id=alliance.alliance_id)
-                | Q(allies__id=alliance.alliance_id)
-            )
+        return self.participant_wars([alliance.alliance_id])
+
+    def participant_wars(self, entity_ids: Iterable[int]) -> models.QuerySet:
+        """Include wars where any of the given entities is participating only."""
+        return self.filter(
+            Q(aggressor_id__in=entity_ids)
+            | Q(defender_id__in=entity_ids)
+            | Q(allies__id__in=entity_ids)
         ).distinct()
-        return qs
 
     def needs_update(self) -> models.QuerySet:
         """Filter for wars that need to be updated."""
@@ -148,7 +151,35 @@ class EveWarQuerySet(models.QuerySet):  # noqa: D101
         )
 
 
+class WarCounts(NamedTuple):
+    """Number of wars which have not finished yet."""
+
+    active: int
+    pending: int
+
+    @property
+    def total(self) -> int:
+        """Return number of active and pending wars."""
+        return self.active + self.pending
+
+
 class EveWarManagerBase(models.Manager):  # noqa: D101
+    def count_for_user(self, user: User) -> WarCounts:
+        """Count wars involving any alliance or corporation of the user."""
+        from standingssync.models import EveWar
+
+        states = Counter(
+            state
+            for _, state in self.current_wars()
+            .participant_wars(fetch_organization_ids(user))
+            .annotate_state()
+            .values_list("id", "state")
+        )
+        return WarCounts(
+            active=sum(states[state] for state in EveWar.State.active_states()),
+            pending=states[EveWar.State.PENDING],
+        )
+
     def alliance_war_targets(
         self, alliance: EveAllianceInfo
     ) -> models.QuerySet[EveEntity]:
@@ -199,19 +230,9 @@ EveWarManager = EveWarManagerBase.from_queryset(EveWarQuerySet)
 
 
 class SyncManagerManager(models.Manager):  # noqa: D101
-    def fetch_for_user(self, user: User) -> Any:
-        """Fetch sync manager for given user. Return None if no match is found."""
-        if not user.profile.main_character:
-            return None
-
-        try:
-            alliance = EveAllianceInfo.objects.get(
-                alliance_id=user.profile.main_character.alliance_id
-            )
-        except EveAllianceInfo.DoesNotExist:
-            return None
-
-        try:
-            return self.get(alliance=alliance)
-        except self.model.DoesNotExist:
-            return None
+    def filter_for_user(self, user: User) -> models.QuerySet:
+        """Filter sync managers of alliances the user has a character in."""
+        alliance_ids = user.character_ownerships.filter(
+            character__alliance_id__isnull=False
+        ).values("character__alliance_id")
+        return self.filter(alliance__alliance_id__in=alliance_ids)

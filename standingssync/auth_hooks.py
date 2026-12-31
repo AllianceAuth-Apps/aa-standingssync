@@ -6,6 +6,8 @@ from allianceauth import hooks
 from allianceauth.services.hooks import MenuItemHook, UrlHook
 
 from standingssync import __title__, urls
+from standingssync.app_settings import STANDINGSSYNC_SIDEBAR_WAR_BADGE_ENABLED
+from standingssync.models import EveWar
 
 
 class StandingsSyncMenuItem(MenuItemHook):
@@ -23,6 +25,11 @@ class StandingsSyncMenuItem(MenuItemHook):
 
     def render(self, request):  # noqa: D102
         if request.user.has_perm("standingssync.add_syncedcharacter"):
+            self.count = (
+                EveWar.objects.count_for_user(request.user).total or None
+                if STANDINGSSYNC_SIDEBAR_WAR_BADGE_ENABLED
+                else None
+            )
             return MenuItemHook.render(self, request)
         return ""
 

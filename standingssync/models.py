@@ -2,11 +2,10 @@
 
 import datetime as dt
 
-from django.contrib.auth.models import User
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models, transaction
 from django.utils.timezone import now
-from esi.errors import TokenExpiredError, TokenInvalidError
+from esi.errors import IncompleteResponseError
 from esi.models import Token
 from eveuniverse.models import EveEntity
 
@@ -22,10 +21,17 @@ from standingssync.app_settings import (
     STANDINGSSYNC_STORE_ESI_CONTACTS_ENABLED,
     STANDINGSSYNC_SYNC_TIMEOUT,
 )
+from standingssync.constants import STANDING_TERRIBLE
 from standingssync.core import esi_api
 from standingssync.core.esi_contacts import EsiContact, EsiContactsContainer
 from standingssync.helpers import store_json
 from standingssync.managers import EveContactManager, EveWarManager, SyncManagerManager
+
+try:
+    from esi.errors import SSOUnavailableError
+except ImportError:
+    # django-esi < 10: SSO outages are reported as IncompleteResponseError
+    SSOUnavailableError = IncompleteResponseError
 
 logger = get_extension_logger(__name__)
 
@@ -53,8 +59,13 @@ class _SyncBaseModel(models.Model):
 
     def record_successful_sync(self):
         """Record date & time of a successful sync."""
-        self.last_sync_at = now()
-        self.save()
+        self._update_fields(last_sync_at=now())
+
+    def _update_fields(self, **values):
+        """Update fields without recreating the object if it was deleted meanwhile."""
+        for name, value in values.items():
+            setattr(self, name, value)
+        type(self).objects.filter(pk=self.pk).update(**values)
 
 
 class SyncManager(_SyncBaseModel):
@@ -148,12 +159,6 @@ class SyncManager(_SyncBaseModel):
 
         return 0.0
 
-    def synced_characters_for_user(
-        self, user: User
-    ) -> models.QuerySet["SyncedCharacter"]:
-        """Synced characters of the given user."""
-        return self.synced_characters.filter(character_ownership__user=user)
-
     def run_sync(self, force_update: bool = False) -> bool:
         """Run sync for this manager.
 
@@ -227,7 +232,7 @@ class SyncManager(_SyncBaseModel):
         for war_target in war_targets:
             try:
                 wt = EsiContact.from_eve_entity(
-                    war_target, standing=-10.0, is_war_target=True
+                    war_target, standing=STANDING_TERRIBLE, is_war_target=True
                 )
                 contacts.add_contact(wt)
             except ValueError:  # eve_entity has no category
@@ -317,7 +322,9 @@ class SyncedCharacter(_SyncBaseModel):
         and/or war targets.
 
         Will delete this sync character if necessary,
-        e.g. if token is no longer valid or character is no longer blue
+        e.g. if token is no longer valid, character is no longer blue,
+        character is a member of the alliance
+        or the user no longer has a character in the alliance
 
         Returns:
         - False when the sync character was deleted
@@ -325,6 +332,17 @@ class SyncedCharacter(_SyncBaseModel):
         - True when update was done successfully
         """
         if not self._has_sync_permissions():
+            return False
+
+        if not self._user_has_character_in_alliance():
+            return False
+
+        if self._is_alliance_member():
+            logger.info(
+                "%s: sync deactivated because character is a member of the alliance",
+                self,
+            )
+            self._deactivate_sync("it is now a member of the alliance")
             return False
 
         if not self._has_standing_with_alliance():
@@ -399,8 +417,7 @@ class SyncedCharacter(_SyncBaseModel):
         """Update info about WT label if it has changed."""
         has_wt_label = current_contacts.war_target_label_id() is not None
         if has_wt_label != self.has_war_targets_label:
-            self.has_war_targets_label = has_wt_label
-            self.save()
+            self._update_fields(has_war_targets_label=has_wt_label)
 
     def _has_sync_permissions(self) -> bool:
         if not self.character_ownership.user.has_perm(
@@ -414,49 +431,71 @@ class SyncedCharacter(_SyncBaseModel):
 
         return True
 
+    def _user_has_character_in_alliance(self) -> bool:
+        """Clarify if the user is still entitled to the contacts of the alliance.
+
+        Deactivate character if the user has no character in the alliance.
+        """
+        if not CharacterOwnership.objects.filter(
+            user=self.character_ownership.user,
+            character__alliance_id=self.manager.alliance.alliance_id,
+        ).exists():
+            logger.info(
+                "%s: sync deactivated because user has no character in the alliance",
+                self,
+            )
+            self._deactivate_sync("you no longer have a character in the alliance")
+            return False
+
+        return True
+
+    def _is_alliance_member(self) -> bool:
+        return self.character.alliance_id == self.manager.alliance.alliance_id
+
     def fetch_token(self) -> Token | None:
         """Fetch valid token with required scopes.
 
-        Will deactivate this character if any severe issues are encountered.
+        Will deactivate this character if it has no usable token anymore.
         """
-        try:
-            token = self._valid_token()
-
-        except TokenInvalidError:
-            self._deactivate_sync("your token is no longer valid")
-            logger.info("%s: sync deactivated due to invalid token", self)
-            return None
-
-        except TokenExpiredError:
-            self._deactivate_sync("your token has expired")
-            logger.info("%s: sync deactivated due to expired token", self)
-            return None
-
-        if token is None:
-            self._deactivate_sync("you do not have a token anymore")
+        token = self._valid_token()
+        if not token:
+            self._deactivate_sync("you do not have a valid token anymore")
             logger.info("%s: can not find suitable token for synced char", self)
             return None
 
         return token
 
     def _valid_token(self) -> Token | None:
-        return (
-            Token.objects.filter(
-                user=self.character_ownership.user,
-                character_id=self.character_ownership.character.character_id,
-            )
-            .require_scopes(self.get_esi_scopes())
-            .require_valid()
-            .first()
-        )
+        """Return a valid token or None if the character has no usable token.
 
-    def _deactivate_sync(self, message: str):
+        Raises SSOUnavailableError when the token can not be refreshed right now.
+        """
+        token = self._tokens().require_valid().first()
+        if not token and self._has_token():
+            raise SSOUnavailableError(f"{self}: Token can not be refreshed right now")
+
+        return token
+
+    def _has_token(self) -> bool:
+        """Report whether the character has a token, valid or not.
+
+        Tokens which were rejected by the SSO are deleted by django-esi.
+        """
+        return self._tokens().exists()
+
+    def _tokens(self) -> models.QuerySet[Token]:
+        return Token.objects.filter(
+            user=self.character_ownership.user,
+            character_id=self.character_ownership.character.character_id,
+        ).require_scopes(self.get_esi_scopes())
+
+    def _deactivate_sync(self, reason: str):
         """Deactivate character and send a message to the user about the issue."""
         message = (
             "Standings Sync has been deactivated for your "
-            f"character {self}, because {message}.\n"
-            "Feel free to activate sync for your character again, "
-            "once the issue has been resolved."
+            f"character {self}, because {reason}.\n"
+            "Synced contacts stay on your character. "
+            "Please remove them in game if you no longer need them."
         )
         notify(
             self.character_ownership.user,

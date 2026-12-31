@@ -24,3 +24,18 @@ the inset box-shadow Bootstrap uses for striping and hover. */
     width: 4px;
     background-color: var(--bs-warning);
 }
+
+/* as wide as the alliance logo, so that the icon is centered below it
+and the message lines up with the name of the alliance */
+.alliance-message-icon {
+    width: 32px;
+    flex-shrink: 0;
+    text-align: center;
+}
+
+/* browsers ignore images with a relative max-width when calculating
+the minimum width of a column, so long names would overflow it */
+#tab_alliances .ra-avatar,
+#tab_standingssync .ra-avatar {
+    max-width: none;
+}

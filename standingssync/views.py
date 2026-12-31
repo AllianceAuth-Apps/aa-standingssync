@@ -3,7 +3,6 @@
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required, permission_required
-from django.db.models import Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
@@ -22,6 +21,7 @@ from standingssync.app_settings import (
     STANDINGSSYNC_WAR_TARGETS_LABEL_NAME,
 )
 from standingssync.constants import MAX_CHARACTER_CONTACTS
+from standingssync.helpers import fetch_organization_ids
 from standingssync.models import EveWar, SyncedCharacter, SyncManager
 
 logger = get_extension_logger(__name__)
@@ -29,12 +29,13 @@ logger = get_extension_logger(__name__)
 MY_DATETIME_FORMAT = "Y-M-d H:i"
 
 
-def common_context(ctx: dict) -> dict:
+def common_context(request, ctx: dict) -> dict:
     """Return common context used by several views."""
     result = {
         "DATEFORMAT": MY_DATETIME_FORMAT,
         "STANDINGSSYNC_ADD_WAR_TARGETS": STANDINGSSYNC_ADD_WAR_TARGETS,
         "STANDINGSSYNC_REPLACE_CONTACTS": STANDINGSSYNC_REPLACE_CONTACTS,
+        "war_counts": EveWar.objects.count_for_user(request.user),
     }
     result.update(ctx)
     return result
@@ -47,77 +48,80 @@ def index(request):  # noqa: ARG001
     return redirect("standingssync:characters")
 
 
+def _alliance_row(sync_manager: SyncManager) -> dict:
+    contacts = sync_manager.filtered_contacts()
+    contacts_count = (
+        contacts.filter(is_war_target=False).count()
+        if STANDINGSSYNC_REPLACE_CONTACTS
+        else 0
+    )
+    war_targets_count = (
+        contacts.filter(is_war_target=True).count()
+        if STANDINGSSYNC_ADD_WAR_TARGETS
+        else 0
+    )
+    return {
+        "manager_pk": sync_manager.pk,
+        "name": sync_manager.alliance.alliance_name,
+        "logo_url": sync_manager.alliance.logo_url,
+        "contacts_count": contacts_count,
+        "war_targets_count": war_targets_count,
+        "overflow": contacts_count + war_targets_count > MAX_CHARACTER_CONTACTS,
+        "is_sync_pending": sync_manager.last_sync_at is None,
+    }
+
+
+def _synced_character_row(synced_character: SyncedCharacter) -> dict:
+    character = synced_character.character
+    organization = str(character.corporation_name)
+    if character.alliance_ticker:
+        organization += f" [{character.alliance_ticker}]"
+
+    errors = []
+    if not STANDINGSSYNC_ADD_WAR_TARGETS and not STANDINGSSYNC_REPLACE_CONTACTS:
+        errors.append("No sync feature enabled")
+    is_sync_pending = synced_character.last_sync_at is None
+    if not is_sync_pending and not synced_character.is_sync_fresh:
+        errors.append("Sync is outdated")
+
+    return {
+        "name": character.character_name,
+        "portrait_url": character.portrait_url,
+        "organization": organization,
+        "alliance": synced_character.manager.alliance.alliance_name,
+        "errors": errors,
+        "is_sync_pending": is_sync_pending,
+        "is_label_missing": (
+            STANDINGSSYNC_ADD_WAR_TARGETS
+            and synced_character.has_war_targets_label is False
+        ),
+        "pk": synced_character.pk,
+    }
+
+
 @login_required
 @permission_required("standingssync.add_syncedcharacter")
 def characters(request):
     """Render main page."""
-    sync_manager: SyncManager = SyncManager.objects.fetch_for_user(request.user)
-    synced_characters = []
-    if sync_manager:
-        qs = sync_manager.synced_characters_for_user(request.user).select_related(
-            "character_ownership", "character_ownership__character"
-        )
-        for synced_character in qs:
-            character = synced_character.character
-            organization = str(character.corporation_name)
-            if character.alliance_ticker:
-                organization += f" [{character.alliance_ticker}]"
-
-            errors = []
-            if not STANDINGSSYNC_ADD_WAR_TARGETS and not STANDINGSSYNC_REPLACE_CONTACTS:
-                errors.append("No sync feature enabled")
-            if not synced_character.is_sync_fresh:
-                errors.append("Sync is outdated")
-            if (
-                STANDINGSSYNC_ADD_WAR_TARGETS
-                and synced_character.has_war_targets_label is False
-            ):
-                errors.append(
-                    f"Please create a contact label with the name: "
-                    f"{STANDINGSSYNC_WAR_TARGETS_LABEL_NAME}"
-                )
-            synced_characters.append(
-                {
-                    "id": character.character_id,
-                    "name": character.character_name,
-                    "portrait_url": character.portrait_url,
-                    "organization": organization,
-                    "errors": errors,
-                    "pk": synced_character.pk,
-                }
-            )
-
-        alliance = sync_manager.alliance
-        alliance_contacts_count = (
-            sync_manager.filtered_contacts().filter(is_war_target=False).count()
-            if STANDINGSSYNC_REPLACE_CONTACTS
-            else None
-        )
-        alliance_war_targets_count = (
-            sync_manager.filtered_contacts().filter(is_war_target=True).count()
-            if STANDINGSSYNC_ADD_WAR_TARGETS
-            else None
-        )
-
-    else:
-        alliance = None
-        alliance_contacts_count = None
-        alliance_war_targets_count = None
-
-    total_contacts = (alliance_contacts_count or 0) + (alliance_war_targets_count or 0)
+    sync_managers = (
+        SyncManager.objects.filter_for_user(request.user)
+        .select_related("alliance")
+        .order_by("alliance__alliance_name")
+    )
+    synced_characters = SyncedCharacter.objects.filter(
+        character_ownership__user=request.user
+    ).select_related("character_ownership__character", "manager__alliance")
 
     context = {
-        "page_title": _("My Characters"),
-        "synced_characters": synced_characters,
-        "alliance": alliance,
-        "has_synced_chars": len(synced_characters) > 0,
-        "alliance_contacts_count": alliance_contacts_count,
-        "alliance_war_targets_count": alliance_war_targets_count,
+        "page_title": _("Characters"),
+        "alliances": [_alliance_row(obj) for obj in sync_managers],
+        "synced_characters": [_synced_character_row(obj) for obj in synced_characters],
         "war_targets_label_name": STANDINGSSYNC_WAR_TARGETS_LABEL_NAME,
-        "overflow": total_contacts > MAX_CHARACTER_CONTACTS,
     }
 
-    return render(request, "standingssync/characters.html", common_context(context))
+    return render(
+        request, "standingssync/characters.html", common_context(request, context)
+    )
 
 
 @login_required
@@ -140,71 +144,87 @@ def add_alliance_manager(request, token: Token):
         except EveAllianceInfo.DoesNotExist:
             alliance = EveAllianceInfo.objects.create_alliance(token_char.alliance_id)
             alliance.save()
-        sync_manager, _ = SyncManager.objects.update_or_create(
+        sync_manager, created = SyncManager.objects.update_or_create(
             alliance=alliance, defaults={"character_ownership": character_ownership}
         )
         tasks.run_manager_sync.delay(sync_manager.pk)
-        if STANDINGSSYNC_ADD_WAR_TARGETS:
-            tasks.sync_all_wars.delay()
-        messages.success(
-            request,
-            f"{sync_manager.character.character_name} "
-            f"set as alliance character for {alliance.alliance_name}. "
-            "Started syncing of alliance contacts. ",
-        )
+        character_name = sync_manager.character.character_name
+        if created:
+            text = f"{alliance.alliance_name} added with {character_name}."
+        else:
+            text = f"{character_name} is now used for {alliance.alliance_name}."
+        messages.success(request, f"{text} Started syncing of alliance contacts.")
     return redirect("standingssync:index")
 
 
 @login_required
 @permission_required("standingssync.add_syncedcharacter")
 @token_required(scopes=SyncedCharacter.get_esi_scopes())  # type: ignore
-def add_character(request, token: Token):
-    """add character to receive alliance contacts"""
-    sync_manager = SyncManager.objects.fetch_for_user(request.user)
+def add_character(request, token: Token, manager_pk: int):
+    """Add character to receive contacts of an alliance."""
+    sync_manager = (
+        SyncManager.objects.filter_for_user(request.user).filter(pk=manager_pk).first()
+    )
     if not sync_manager:
         messages.warning(
             request,
-            "Can not add a character, because sync is not configured "
-            "for the alliance of your main character.",
+            "Can not add a character, because sync is not configured for this "
+            "alliance or none of your characters is a member of it.",
         )
         return redirect("standingssync:characters")
 
     token_char = get_object_or_404(EveCharacter, character_id=token.character_id)
-    if token_char.alliance_id == sync_manager.alliance.alliance_id:
-        messages.warning(
-            request,
+    character_ownership = get_object_or_404(
+        CharacterOwnership, user=request.user, character=token_char
+    )
+    obstacle = _find_obstacle_for_sync(sync_manager, character_ownership)
+    if obstacle:
+        messages.warning(request, obstacle)
+        return redirect("standingssync:characters")
+
+    sync_character, _ = SyncedCharacter.objects.update_or_create(
+        character_ownership=character_ownership, defaults={"manager": sync_manager}
+    )
+    tasks.run_character_sync.delay(sync_character.pk)
+    messages.success(
+        request, f"Sync with {sync_manager} activated for {token_char.character_name}!"
+    )
+    return redirect("standingssync:characters")
+
+
+def _find_obstacle_for_sync(
+    sync_manager: SyncManager, character_ownership: CharacterOwnership
+) -> str | None:
+    """Return why a character can not sync with an alliance or None if it can."""
+    character = character_ownership.character
+    if character.alliance_id == sync_manager.alliance.alliance_id:
+        return (
             "Adding alliance members does not make much sense, "
-            "since they already have access to alliance contacts.",
+            "since they already have access to alliance contacts."
         )
 
-    else:
-        character_ownership = get_object_or_404(
-            CharacterOwnership, user=request.user, character=token_char
+    existing = (
+        SyncedCharacter.objects.filter(character_ownership=character_ownership)
+        .select_related("manager__alliance")
+        .first()
+    )
+    if existing and existing.manager != sync_manager:
+        return (
+            f"Can not activate sync for your character {character.character_name}, "
+            f"because it is already syncing with {existing.manager}. "
+            "Please first remove it from sync and then try again."
         )
-        eff_standing = sync_manager.effective_standing_with_character(
-            character_ownership.character
+
+    eff_standing = sync_manager.effective_standing_with_character(character)
+    if eff_standing < STANDINGSSYNC_CHAR_MIN_STANDING:
+        return (
+            f"Can not activate sync for your character {character.character_name}, "
+            f"because it does not have blue standing with {sync_manager}. "
+            f"The standing value is: {eff_standing:.1f}. "
+            "Please first obtain blue standing for your character and then try again."
         )
-        if eff_standing < STANDINGSSYNC_CHAR_MIN_STANDING:
-            messages.warning(
-                request,
-                "Can not activate sync for your "
-                f"character {token_char.character_name}, "
-                "because it does not have blue standing "
-                "with the alliance. "
-                f"The standing value is: {eff_standing:.1f}. "
-                "Please first obtain blue "
-                "standing for your character and then try again.",
-            )
-        else:
-            sync_character, _ = SyncedCharacter.objects.update_or_create(
-                character_ownership=character_ownership,
-                defaults={"manager": sync_manager},
-            )
-            tasks.run_character_sync.delay(sync_character.pk)
-            messages.success(
-                request, f"Sync activated for {token_char.character_name}!"
-            )
-    return redirect("standingssync:characters")
+
+    return None
 
 
 @login_required
@@ -217,60 +237,54 @@ def remove_character(request, alt_pk):
     )
     alt_name = alt.character_ownership.character.character_name
     alt.delete()
-    messages.success(request, f"Sync deactivated for {alt_name}")
+    messages.success(
+        request,
+        f"Sync deactivated for {alt_name}. "
+        "Synced contacts stay on your character. "
+        "Please remove them in game if you no longer need them.",
+    )
     return redirect("standingssync:characters")
+
+
+def _war_row(war: EveWar, organization_ids: set[int]) -> dict:
+    return {
+        "started": war.started,
+        "finished": war.finished,
+        "aggressor": war.aggressor,
+        "defender": war.defender,
+        # own organizations first, because wars can have many allies
+        "allies": sorted(
+            war.allies.all(), key=lambda o: (o.id not in organization_ids, o.name)
+        ),
+        "state": war.state,
+        "is_active": war.is_active,
+    }
 
 
 @login_required
 @permission_required("standingssync.add_syncedcharacter")
 def wars(request):
     """Render wars page."""
-    sync_manager = SyncManager.objects.fetch_for_user(request.user)
-    all_wars = []
-    if sync_manager:
-        query = (
-            EveWar.objects.current_wars()
-            .alliance_wars(alliance=sync_manager.alliance)
-            .prefetch_related(Prefetch("allies", to_attr="allies_sorted"))
-            .select_related("aggressor", "defender")
-            .annotate_state()
-            .annotate_is_active()
-            .order_by("-started")
-        )
-        for war in query:
-            allies = sorted(war.allies_sorted, key=lambda o: o.name)
-            all_wars.append(
-                {
-                    "declared": war.declared,
-                    "started": war.started,
-                    "finished": war.finished,
-                    "aggressor": war.aggressor,
-                    "defender": war.defender,
-                    "allies": allies,
-                    "state": war.state,
-                    "is_active": war.is_active,
-                }
-            )
-
+    organization_ids = fetch_organization_ids(request.user)
+    query = (
+        EveWar.objects.current_wars()
+        .participant_wars(organization_ids)
+        .prefetch_related("allies")
+        .select_related("aggressor", "defender")
+        .annotate_state()
+        .annotate_is_active()
+        .order_by("-started")
+    )
+    all_wars = [_war_row(war, organization_ids) for war in query]
     context = {
-        "page_title": _("Current Wars"),
-        "alliance": "Not configured",
+        "page_title": _("Wars"),
         "wars": all_wars,
-        "war_count": "?",
-        "active_wars_count": None,
+        "organization_ids": organization_ids,
         "State": EveWar.State,
+        "has_loaded_wars": EveWar.objects.non_empty().exists(),
     }
 
-    if sync_manager:
-        context.update(
-            {
-                "alliance": sync_manager.alliance,
-                "war_count": len(all_wars),
-                "active_wars_count": sum(1 for obj in all_wars if obj["is_active"]),
-            }
-        )
-
-    return render(request, "standingssync/wars.html", common_context(context))
+    return render(request, "standingssync/wars.html", common_context(request, context))
 
 
 @login_required

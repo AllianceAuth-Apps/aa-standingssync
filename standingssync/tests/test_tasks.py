@@ -5,6 +5,7 @@ from celery.exceptions import Retry
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.utils.timezone import now
+from esi.errors import IncompleteResponseError
 from esi.exceptions import ESIBucketLimitException
 from esi.rate_limiting import ESIRateLimitBucket
 from eveuniverse.tests.testdata.factories_2 import EveEntityCharacterFactory
@@ -38,26 +39,11 @@ class TestRunRegularSync(NoSocketsTestCase):
     def setUp(self):
         cache.clear()
 
-    def test_should_not_sync_wars_if_disabled(
-        self, mock_update_all_wars, mock_run_manager_sync
-    ):
-        # when
-        with (
-            patch(TASKS_PATH + ".is_esi_online", lambda: True),
-            patch(TASKS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False),
-        ):
-            tasks.run_regular_sync()
-        # then
-        self.assertFalse(mock_update_all_wars.apply_async.called)
-
     def test_should_start_all_tasks(self, mock_update_all_wars, mock_run_manager_sync):
         # given
         sync_manager = SyncManagerFactory(user=self.user)
         # when
-        with (
-            patch(TASKS_PATH + ".is_esi_online", lambda: True),
-            patch(TASKS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True),
-        ):
+        with patch(TASKS_PATH + ".is_esi_online", lambda: True):
             tasks.run_regular_sync()
         # then
         self.assertTrue(mock_update_all_wars.apply_async.called)
@@ -99,6 +85,14 @@ class TestCharacterSync(NoSocketsTestCase):
         # when
         with self.assertRaises(RuntimeError):
             tasks.run_character_sync(self.synced_character.pk)
+
+    def test_should_not_fail_when_token_can_not_be_refreshed_now(self, mock_update):
+        # given
+        mock_update.side_effect = IncompleteResponseError
+        # when
+        tasks.run_character_sync(self.synced_character.pk)
+        # then
+        self.assertTrue(mock_update.called)
 
 
 @patch(TASKS_PATH + ".run_character_sync")

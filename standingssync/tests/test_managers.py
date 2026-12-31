@@ -3,10 +3,17 @@ from unittest.mock import MagicMock, patch
 
 from django.utils.timezone import now
 from eveuniverse.models import EveEntity
-from eveuniverse.tests.testdata.factories_2 import EveEntityAllianceFactory
+from eveuniverse.tests.testdata.factories_2 import (
+    EveEntityAllianceFactory,
+    EveEntityCorporationFactory,
+)
 
-from app_utils.testdata_factories import EveAllianceInfoFactory, UserFactory
-from app_utils.testing import NoSocketsTestCase
+from app_utils.testdata_factories import (
+    EveAllianceInfoFactory,
+    EveCharacterFactory,
+    UserFactory,
+)
+from app_utils.testing import NoSocketsTestCase, add_character_to_user
 
 from standingssync.models import EveWar, SyncManager
 from standingssync.tests.factories import (
@@ -178,6 +185,79 @@ class TestEveWarQueryset(NoSocketsTestCase):
         # then
         want = [war_1, war_2]
         self.assertCountEqual(got, want)
+
+
+class TestEveWarQueryset_ParticipantWars(NoSocketsTestCase):
+    def test_should_return_wars_of_given_entities_once(self):
+        # given
+        entity_1, entity_2 = EveEntityAllianceFactory.create_batch(2)
+        war_aggressor = EveWarFactory(aggressor=entity_1)
+        war_defender = EveWarFactory(defender=entity_2)
+        war_ally = EveWarFactory(allies=[EveEntityAllianceFactory(), entity_1])
+        war_shared = EveWarFactory(aggressor=entity_1, allies=[entity_2])
+        EveWarFactory(allies=[EveEntityAllianceFactory()])  # unrelated
+        # when
+        result = EveWar.objects.participant_wars({entity_1.id, entity_2.id})
+        # then
+        self.assertCountEqual(
+            result, [war_aggressor, war_defender, war_ally, war_shared]
+        )
+
+    def test_should_return_nothing_when_no_entities_given(self):
+        # given
+        EveWarFactory()
+        # when
+        result = EveWar.objects.participant_wars(set())
+        # then
+        self.assertFalse(result.exists())
+
+
+class TestEveWarManager_CountForUser(NoSocketsTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.user = UserMainDefaultFactory()
+        main = cls.user.profile.main_character
+        cls.alliance = EveEntityAllianceFactory(id=main.alliance_id)
+        cls.corporation = EveEntityCorporationFactory(id=main.corporation_id)
+
+    def test_should_count_unfinished_wars_only(self):
+        # given
+        long_ago = now() - dt.timedelta(days=5)
+        params = {"aggressor": self.alliance}
+        EveWarFactory(declared=long_ago, **params)  # ongoing
+        EveWarFactory(declared=long_ago, retracted=now(), **params)
+        EveWarFactory(  # concluding
+            declared=long_ago, finished=now() + dt.timedelta(hours=1), **params
+        )
+        EveWarFactory(declared=now() - dt.timedelta(hours=1), **params)  # pending
+        EveWarFactory(  # finished recently
+            declared=long_ago, finished=now() - dt.timedelta(hours=1), **params
+        )
+        EveWarFactory(declared=long_ago)  # unrelated
+        # when
+        result = EveWar.objects.count_for_user(self.user)
+        # then
+        self.assertEqual((result.active, result.pending, result.total), (3, 1, 4))
+
+    def test_should_count_shared_war_once(self):
+        # given
+        EveWarFactory(
+            declared=now() - dt.timedelta(days=5),
+            allies=[EveEntityAllianceFactory(), self.alliance, self.corporation],
+        )
+        # when
+        result = EveWar.objects.count_for_user(self.user)
+        # then
+        self.assertEqual(result.total, 1)
+
+    def test_should_return_zero_when_user_has_no_characters(self):
+        # given
+        EveWarFactory(declared=now() - dt.timedelta(days=5))
+        # when
+        result = EveWar.objects.count_for_user(UserFactory())
+        # then
+        self.assertEqual(result.total, 0)
 
 
 class TestEveWarManager_ActiveWars(NoSocketsTestCase):
@@ -382,32 +462,37 @@ class TestEveWarManager_UpdatedPercentage(NoSocketsTestCase):
         self.assertEqual(got, 0)
 
 
-class TestSyncManagerManager(NoSocketsTestCase):
-    def test_should_return_matching_sync_manager(self):
+class TestSyncManagerManager_FilterForUser(NoSocketsTestCase):
+    def test_should_return_managers_for_alliances_of_all_characters(self):
         # given
-        user = UserMainDefaultFactory()
-        alliance = EveAllianceInfoFactory(
-            alliance_id=user.profile.main_character.alliance_id
-        )
-        sync_manager = SyncManagerFactory(alliance=alliance)
+        manager_main, manager_alt, _other = SyncManagerFactory.create_batch(3)
+        main = EveCharacterFactory(corporation__alliance=manager_main.alliance)
+        user = UserMainDefaultFactory(main_character__character=main)
+        for alliance in [manager_main.alliance, manager_alt.alliance]:
+            alt = EveCharacterFactory(corporation__alliance=alliance)
+            add_character_to_user(user, alt)
         # when
-        result = SyncManager.objects.fetch_for_user(user)
+        result = SyncManager.objects.filter_for_user(user)
         # then
-        self.assertEqual(result, sync_manager)
+        self.assertCountEqual(result, [manager_main, manager_alt])
 
-    def test_should_return_none_when_no_match(self):
+    def test_should_return_nothing_when_no_character_in_a_configured_alliance(self):
         # given
+        manager = SyncManagerFactory()
+        member = EveCharacterFactory(corporation__alliance=manager.alliance)
+        UserMainDefaultFactory(main_character__character=member)  # other user
         user = UserMainDefaultFactory()
+        no_alliance = EveCharacterFactory(alliance_id=None, alliance_name="")
+        add_character_to_user(user, no_alliance)
+        # when
+        result = SyncManager.objects.filter_for_user(user)
+        # then
+        self.assertFalse(result.exists())
+
+    def test_should_return_nothing_when_user_has_no_characters(self):
+        # given
         SyncManagerFactory()
         # when
-        result = SyncManager.objects.fetch_for_user(user)
+        result = SyncManager.objects.filter_for_user(UserFactory())
         # then
-        self.assertIsNone(result)
-
-    def test_should_return_none_when_user_has_no_main(self):
-        # given
-        user = UserFactory()
-        # when
-        result = SyncManager.objects.fetch_for_user(user)
-        # then
-        self.assertIsNone(result)
+        self.assertFalse(result.exists())

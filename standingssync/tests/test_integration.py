@@ -85,6 +85,7 @@ class TestTasksE2E(TestCaseWithClearCache):
 
         # when
         with (
+            patch(MODELS_PATH + ".STANDINGSSYNC_CHAR_MIN_STANDING", 0.0),
             patch(MODELS_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS", True),
             patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", False),
         ):
@@ -162,6 +163,7 @@ class TestTasksE2E(TestCaseWithClearCache):
 
         # when
         with (
+            patch(MODELS_PATH + ".STANDINGSSYNC_CHAR_MIN_STANDING", 0.0),
             patch(MODELS_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS", True),
             patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True),
             patch(
@@ -253,6 +255,7 @@ class TestTasksE2E(TestCaseWithClearCache):
 
         # when
         with (
+            patch(MODELS_PATH + ".STANDINGSSYNC_CHAR_MIN_STANDING", 0.0),
             patch(MODELS_PATH + ".STANDINGSSYNC_REPLACE_CONTACTS", True),
             patch(MODELS_PATH + ".STANDINGSSYNC_ADD_WAR_TARGETS", True),
             patch(
@@ -339,7 +342,7 @@ class TestUI(NoSocketsTestCase):
         # then
         self.assertEqual(response.status_code, HTTPStatus.OK)
         self.assertContains(response, alliance.alliance_name)
-        self.assertContains(response, "(1 contact")
+        self.assertContains(response, "<td>1</td>", html=True)
 
     def test_should_open_wars_page_w_sync_manager(self):
         # given
