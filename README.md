@@ -29,7 +29,7 @@ The main purpose of this app is to enable non-alliance characters to have the sa
 Here is an high level overview of the main features:
 
 - Synchronize alliance contacts to non-alliance characters
-- Synchronize war targets to non-alliance characters
+- Synchronize war targets to non-alliance characters, optionally including the targets of pending wars
 - Shows users the current wars of all their alliances and corporations
 - Supports coalition usage with multiple alliances in the same Alliance Auth installation
 - Users can sync their characters with any configured alliance they have a character in
@@ -161,6 +161,7 @@ Name|Description|Default
 `STANDINGSSYNC_SIDEBAR_WAR_BADGE_ENABLED`|Whether to show the number of active and pending wars of a user as badge in the sidebar.|`True`
 `STANDINGSSYNC_STORE_ESI_CONTACTS_ENABLED`|Wether to store contacts received from ESI to disk. This is for debugging.|`False`
 `STANDINGSSYNC_SYNC_TIMEOUT`|Duration in minutes after which a delayed sync for managers and characters is reported as down. This value should be aligned with the frequency of the sync task.|`180`
+`STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING`|Whether war targets also include the targets of pending wars. These are added with standing = -5 instead of -10 and are updated to -10 once the war has started. Note that synced characters belonging to a target will lose their sync when the war is declared and not only when it starts. Only has an effect when `STANDINGSSYNC_ADD_WAR_TARGETS` is enabled.|`False`
 `STANDINGSSYNC_WAR_TARGETS_LABEL_NAME`|Name of EVE contact label for war targets. Needs to be created by the user for each synced character. Required to ensure that war targets are deleted once they become invalid. Not case sensitive.|`WAR TARGETS`
 
 ## Permissions

@@ -18,6 +18,7 @@ from standingssync.app_settings import (
     STANDINGSSYNC_ADD_WAR_TARGETS,
     STANDINGSSYNC_CHAR_MIN_STANDING,
     STANDINGSSYNC_REPLACE_CONTACTS,
+    STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING,
     STANDINGSSYNC_WAR_TARGETS_LABEL_NAME,
 )
 from standingssync.constants import MAX_CHARACTER_CONTACTS
@@ -116,6 +117,9 @@ def characters(request):
         "page_title": _("Characters"),
         "alliances": [_alliance_row(obj) for obj in sync_managers],
         "synced_characters": [_synced_character_row(obj) for obj in synced_characters],
+        "STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING": (
+            STANDINGSSYNC_WAR_TARGETS_INCLUDE_PENDING
+        ),
         "war_targets_label_name": STANDINGSSYNC_WAR_TARGETS_LABEL_NAME,
     }
 
