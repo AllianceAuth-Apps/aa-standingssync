@@ -245,7 +245,7 @@ def remove_character(request, alt_pk):
         request,
         f"Sync deactivated for {alt_name}. "
         "Synced contacts stay on your character. "
-        "Please remove them in game if you no longer need them.",
+        "Please remove them manually if you no longer need them.",
     )
     return redirect("standingssync:characters")
 

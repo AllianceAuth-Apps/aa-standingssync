@@ -509,7 +509,7 @@ class SyncedCharacter(_SyncBaseModel):
             "Standings Sync has been deactivated for your "
             f"character {self}, because {reason}.\n"
             "Synced contacts stay on your character. "
-            "Please remove them in game if you no longer need them."
+            "Please remove them manually if you no longer need them."
         )
         notify(
             self.character_ownership.user,

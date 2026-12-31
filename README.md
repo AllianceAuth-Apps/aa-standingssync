@@ -186,4 +186,4 @@ Admins will find a "Standings Sync" section on the admin page. This section prov
 - Manually start the sync process for characters / alliances
 
 > [!NOTE]
-> When sync ends for a character, its synced contacts stay on the character. Users can remove them in game.
+> When sync ends for a character, its synced contacts stay on the character. Users can remove them manually.
